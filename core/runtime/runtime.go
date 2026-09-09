@@ -23,6 +23,8 @@ type Runtime struct {
 	db          *sql.DB
 	mu          sync.Mutex
 	Now         func() time.Time
+	publisherMu sync.RWMutex
+	publisher   interface{ Publish(string, any) uint64 }
 }
 type Request struct {
 	ID       string          `json:"id"`
@@ -55,6 +57,19 @@ func Open(path string) (*Runtime, error) {
 	return &Runtime{db: db, Now: time.Now}, nil
 }
 func (r *Runtime) Close() error { return r.db.Close() }
+func (r *Runtime) SetChangePublisher(p interface{ Publish(string, any) uint64 }) {
+	r.publisherMu.Lock()
+	r.publisher = p
+	r.publisherMu.Unlock()
+}
+func (r *Runtime) PublishChange(kind string, value any) {
+	r.publisherMu.RLock()
+	p := r.publisher
+	r.publisherMu.RUnlock()
+	if p != nil {
+		p.Publish(kind, value)
+	}
+}
 func hash(v any) string {
 	b, _ := json.Marshal(v)
 	s := sha256.Sum256(b)
@@ -234,7 +249,18 @@ func (r *Runtime) Execute(ctx context.Context, principal string, q Request) (Res
 	if _, e = tx.ExecContext(ctx, "INSERT INTO commands VALUES(?,?,?,?)", q.ID, principal, signature, b); e != nil {
 		return v, e
 	}
-	return v, tx.Commit()
+	if e = tx.Commit(); e != nil {
+		return v, e
+	}
+	switch {
+	case strings.HasPrefix(q.Op, "session."):
+		r.PublishChange("session.changed", map[string]string{"command_id": q.ID})
+	case strings.HasPrefix(q.Op, "approvals."):
+		r.PublishChange("approval.changed", map[string]string{"command_id": q.ID})
+	case q.Op == "capabilities.invoke":
+		r.PublishChange("delivery.changed", map[string]string{"invocation_id": v.ID})
+	}
+	return v, nil
 }
 
 func (r *Runtime) validate(ctx context.Context, tx *sql.Tx, p string, q Request) error {
@@ -244,7 +270,7 @@ func (r *Runtime) validate(ctx context.Context, tx *sql.Tx, p string, q Request)
 }
 
 func (r *Runtime) List(ctx context.Context, kind string) ([]map[string]any, error) {
-	queries := map[string]string{"node_profiles": "SELECT key AS id,value FROM entities WHERE kind='node_profile'", "nodes": "SELECT id,revoked,capabilities,last_seen FROM nodes", "events": "SELECT * FROM events ORDER BY seq DESC LIMIT 500", "audit": "SELECT * FROM audit_entries ORDER BY seq DESC LIMIT 500", "grants": "SELECT * FROM grants", "approvals": "SELECT id,node,capability,input,hash,status,deadline FROM invocations WHERE status='WAITING_APPROVAL'", "invocations": "SELECT * FROM invocations ORDER BY rowid DESC LIMIT 500", "firings": "SELECT key AS id,value FROM entities WHERE kind='firing' ORDER BY rowid DESC LIMIT 500", "state": "SELECT * FROM state_values", "projects": "SELECT key AS id,value FROM entities WHERE kind='project'", "context": "SELECT key,value FROM entities WHERE kind='context'"}
+	queries := map[string]string{"node_profiles": "SELECT key AS id,value FROM entities WHERE kind='node_profile'", "nodes": "SELECT id,revoked,capabilities,last_seen FROM nodes", "events": "SELECT * FROM events ORDER BY seq DESC LIMIT 500", "audit": "SELECT * FROM audit_entries ORDER BY seq DESC LIMIT 500", "grants": "SELECT * FROM grants", "approvals": "SELECT id,node,capability,input,hash,status,deadline FROM invocations WHERE status='WAITING_APPROVAL'", "invocations": "SELECT * FROM invocations ORDER BY rowid DESC LIMIT 500", "delivery_traces": "SELECT key AS id,value FROM entities WHERE kind='delivery_trace' ORDER BY rowid DESC LIMIT 100", "firings": "SELECT key AS id,value FROM entities WHERE kind='firing' ORDER BY rowid DESC LIMIT 500", "state": "SELECT * FROM state_values", "projects": "SELECT key AS id,value FROM entities WHERE kind='project'", "context": "SELECT key,value FROM entities WHERE kind='context'"}
 	query, ok := queries[kind]
 	if !ok {
 		return nil, fmt.Errorf("VALIDATION: unknown collection")

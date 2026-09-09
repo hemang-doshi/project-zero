@@ -2,8 +2,10 @@ package runtime
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -26,6 +28,13 @@ func (r *Runtime) Pending(ctx context.Context, node string) ([]Invocation, error
 	var revoked int
 	if e = tx.QueryRowContext(ctx, "SELECT revoked FROM nodes WHERE id=?", node).Scan(&revoked); e != nil || revoked != 0 {
 		return nil, fmt.Errorf("AUTHORIZATION: node revoked")
+	}
+	var inFlight int
+	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM invocations i JOIN outbox o ON i.id=o.id WHERE i.node=? AND i.status='DISPATCHED' AND o.next_at>?", node, r.Now().UTC().Format(time.RFC3339Nano)).Scan(&inFlight); e != nil {
+		return nil, e
+	}
+	if inFlight != 0 {
+		return []Invocation{}, nil
 	}
 	rows, e := tx.QueryContext(ctx, "SELECT i.id,i.capability,i.input,i.attempts,i.principal,i.approved,i.deadline,o.next_at FROM invocations i JOIN outbox o ON i.id=o.id WHERE i.node=? ORDER BY i.rowid LIMIT 32", node)
 	if e != nil {
@@ -78,6 +87,14 @@ func (r *Runtime) Pending(ctx context.Context, node string) ([]Invocation, error
 			if e = r.audit(ctx, tx, x.p, x.v.Capability, node, status, x.v.ID); e != nil {
 				return nil, e
 			}
+			if trace, traceErr := loadDelivery(ctx, tx, x.v.ID); traceErr == nil {
+				trace.State = DeliveryFailed
+				if e = saveEntity(ctx, tx, x.v.ID+":delivery:"+strings.ToLower(status), "delivery_trace", x.v.ID, trace, r.Now().UTC()); e != nil {
+					return nil, e
+				}
+			} else if traceErr != sql.ErrNoRows {
+				return nil, traceErr
+			}
 			continue
 		}
 		if r.Now().Before(next) {
@@ -100,6 +117,9 @@ func (r *Runtime) Pending(ctx context.Context, node string) ([]Invocation, error
 			return nil, e
 		}
 		out = append(out, x.v)
+		// A connected node may have only one control invocation in flight. The
+		// transport releases this slot after the matching result or its deadline.
+		break
 	}
 	return out, tx.Commit()
 }
@@ -134,10 +154,43 @@ func (r *Runtime) Result(ctx context.Context, node, id, status string, output js
 	if _, e = tx.ExecContext(ctx, "DELETE FROM outbox WHERE id=?", id); e != nil {
 		return e
 	}
+	trace, traceErr := loadDelivery(ctx, tx, id)
+	if traceErr == nil {
+		now := r.Now().UTC()
+		trace.ResultReceivedAt = &now
+		trace.State = DeliveryAcknowledged
+		if status != "SUCCEEDED" {
+			trace.State = DeliveryFailed
+		}
+		var rendered struct {
+			Revision         int64 `json:"revision"`
+			CompletedAtMS    int64 `json:"render_completed_ms"`
+			RenderDurationMS int64 `json:"render_duration_ms"`
+		}
+		if json.Unmarshal(output, &rendered) == nil {
+			trace.Revision = rendered.Revision
+			trace.RenderDurationMS = rendered.RenderDurationMS
+			if rendered.CompletedAtMS > 0 {
+				completed := time.UnixMilli(rendered.CompletedAtMS).UTC()
+				trace.DeviceRenderCompletedAt = &completed
+			}
+		}
+		if e = saveEntity(ctx, tx, id+":delivery:result", "delivery_trace", id, trace, now); e != nil {
+			return e
+		}
+	} else if traceErr != sql.ErrNoRows {
+		return traceErr
+	}
 	if e = r.audit(ctx, tx, "node:"+node, "capability.result", node, status, id); e != nil {
 		return e
 	}
-	return tx.Commit()
+	if e = tx.Commit(); e != nil {
+		return e
+	}
+	if traceErr == nil {
+		r.PublishChange("delivery.changed", trace)
+	}
+	return nil
 }
 
 func (r *Runtime) Restore(ctx context.Context, node, sessionID string) error {

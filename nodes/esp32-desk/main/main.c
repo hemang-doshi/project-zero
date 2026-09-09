@@ -3,6 +3,7 @@
 #include "desk_protocol.h"
 #include "device_identity.h"
 #include "display.h"
+#include "link_lifecycle.h"
 #include "driver/gpio.h"
 #include "driver/uart.h"
 #include "esp_event.h"
@@ -38,6 +39,7 @@ static volatile bool connected, wifi_ready;
 static bool welcomed;
 static int64_t panel_test_until, debug_at;
 static unsigned queue_overflows;
+static zero_link_lifecycle link_lifecycle;
 static uint64_t audio_sequence;
 static unsigned audio_received, audio_accepted;
 static int64_t audio_age;
@@ -99,7 +101,7 @@ static void websocket_event(void *arg, esp_event_base_t base, int32_t id,
     if (e->payload_len > 8192 || e->data_len < 0 ||
         rx_used + (size_t)e->data_len > 8192) {
       printf("ZERO FRAME BOUNDS len=%d used=%u chunk=%d\n",e->payload_len,(unsigned)rx_used,e->data_len);
-      connected = false;
+      zero_link_request_reconnect(&link_lifecycle);
       rx_used = 0;
       return;
     }
@@ -114,7 +116,7 @@ static void websocket_event(void *arg, esp_event_base_t base, int32_t id,
       } else if (xQueueSend(messages, rx, 0) != pdTRUE) {
         queue_overflows++;
         puts("ZERO COMMAND QUEUE OVERFLOW");
-        connected = false;
+        zero_link_request_reconnect(&link_lifecycle);
       }
       rx_used = 0;
     }
@@ -205,11 +207,22 @@ static void handle(const char *message) {
       view_at = esp_timer_get_time() / 1000;
       if(esp_timer_get_time()/1000>=panel_test_until)display_status(&view, true, view_elapsed);
     }
+    int64_t render_completed_ms = (int64_t)time(NULL) * 1000;
+    int64_t render_duration_ms = 0;
+    if (ok) {
+      int64_t started = view_at;
+      int64_t completed = esp_timer_get_time() / 1000;
+      struct timeval rendered_at;
+      gettimeofday(&rendered_at, NULL);
+      render_completed_ms = (int64_t)rendered_at.tv_sec * 1000 + rendered_at.tv_usec / 1000;
+      render_duration_ms = completed - started;
+    }
     char result[320];
     snprintf(result, sizeof(result),
-             "{\"id\":\"%s\",\"status\":\"%s\",\"output\":{\"revision\":%lld}}",
+             "{\"id\":\"%s\",\"status\":\"%s\",\"output\":{\"revision\":%lld,\"render_completed_ms\":%lld,\"render_duration_ms\":%lld}}",
              invocation, ok ? "SUCCEEDED" : "REJECTED",
-             (long long)view.revision);
+             (long long)view.revision, (long long)render_completed_ms,
+             (long long)render_duration_ms);
     send_message("capability.result", result);
   }
 }
@@ -331,6 +344,24 @@ void app_main(void) {
     if (provisioned == ESP_OK && !wifi_ready && now >= next_wifi) {
       esp_wifi_connect();
       next_wifi = now + 1000 + (esp_random() % 1000);
+    }
+    if (zero_link_reconnect_pending(&link_lifecycle)) {
+      welcomed = false;
+      connected = false;
+      was_connected = false;
+      rx_used = 0;
+      audio_sequence = 0;
+      if (messages)
+        xQueueReset(messages);
+      if (audio_messages)
+        xQueueReset(audio_messages);
+      if (ws) {
+        esp_websocket_client_stop(ws);
+        esp_websocket_client_destroy(ws);
+        ws = NULL;
+      }
+      zero_link_reconnect_complete(&link_lifecycle);
+      puts("ZERO SOCKET RESET REQUEST COMPLETED");
     }
     if (wifi_ready && !ws) {
       mdns_result_t *found = NULL;

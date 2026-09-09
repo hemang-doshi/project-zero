@@ -11,17 +11,17 @@ public enum UnixHTTP {
   let value=try JSONSerialization.jsonObject(with:body)
   guard headers.split(separator:" ").dropFirst().first=="200" else{throw ZeroError((value as? [String:Any])?["error"] as? String ?? "Runtime rejected action",rejected:true)};return value
  }
- public static func call(socketPath:String,path:String,body:[String:Any]?=nil)async throws->Any {
+ public static func call(socketPath:String,path:String,body:[String:Any]?=nil,receiveTimeoutSeconds:Int=3)async throws->Any {
   try await withCheckedThrowingContinuation { continuation in
    DispatchQueue.global(qos:.userInitiated).async {
-    do {continuation.resume(returning:try request(socketPath:socketPath,path:path,body:body))}catch{continuation.resume(throwing:error)}
+    do {continuation.resume(returning:try request(socketPath:socketPath,path:path,body:body,receiveTimeoutSeconds:receiveTimeoutSeconds))}catch{continuation.resume(throwing:error)}
    }
   }
  }
- private static func request(socketPath:String,path:String,body:[String:Any]?)throws->Any {
+ private static func request(socketPath:String,path:String,body:[String:Any]?,receiveTimeoutSeconds:Int)throws->Any {
   guard !path.contains("\r"),!path.contains("\n") else{throw ZeroError("Invalid request path")}
   let fd=Darwin.socket(AF_UNIX,SOCK_STREAM,0);guard fd>=0 else{throw ZeroError("Cannot create runtime connection")};defer{Darwin.close(fd)}
-  var timeout=timeval(tv_sec:3,tv_usec:0);setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,socklen_t(MemoryLayout<timeval>.size));setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,socklen_t(MemoryLayout<timeval>.size));var noSig:Int32=1;setsockopt(fd,SOL_SOCKET,SO_NOSIGPIPE,&noSig,4)
+  var timeout=timeval(tv_sec:receiveTimeoutSeconds,tv_usec:0);setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,socklen_t(MemoryLayout<timeval>.size));var sendTimeout=timeval(tv_sec:3,tv_usec:0);setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&sendTimeout,socklen_t(MemoryLayout<timeval>.size));var noSig:Int32=1;setsockopt(fd,SOL_SOCKET,SO_NOSIGPIPE,&noSig,4)
   var address=sockaddr_un();address.sun_family=sa_family_t(AF_UNIX);let pathBytes=Array(socketPath.utf8)+[0]
   guard pathBytes.count<=MemoryLayout.size(ofValue:address.sun_path) else{throw ZeroError("Runtime socket path too long")}
   withUnsafeMutableBytes(of:&address.sun_path){destination in destination.copyBytes(from:pathBytes)}
@@ -31,7 +31,7 @@ public enum UnixHTTP {
   var request=Data("\(body == nil ? "GET":"POST") /v0.1/\(path) HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: \(payload.count)\r\n\r\n".utf8);request.append(payload)
   try request.withUnsafeBytes { raw in var sent=0;while sent<raw.count {let n=Darwin.write(fd,raw.baseAddress!.advanced(by:sent),raw.count-sent);guard n>0 else{throw ZeroError("Runtime write failed")};sent+=n}}
   var response=Data();var buffer=[UInt8](repeating:0,count:8192)
-  while true{let n=Darwin.read(fd,&buffer,buffer.count);if n==0{break};guard n>0 else{throw ZeroError("Runtime response timed out")};guard response.count+n<=4*1024*1024 else{throw ZeroError("Runtime response too large")};response.append(contentsOf:buffer.prefix(n))}
+  while true{let n=Darwin.read(fd,&buffer,buffer.count);if n==0{break};guard n>0 else{throw ZeroError("Runtime response timed out")};guard response.count+n<=2*1024*1024 else{throw ZeroError("Runtime response too large")};response.append(contentsOf:buffer.prefix(n))}
   return try decode(response)
  }
 }

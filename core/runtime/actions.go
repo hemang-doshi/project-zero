@@ -406,6 +406,11 @@ func (r *Runtime) invoke(ctx context.Context, tx *sql.Tx, p, id string, f effect
 		if _, e = tx.ExecContext(ctx, "INSERT INTO outbox VALUES(?,?)", id, r.Now().UTC().Format(time.RFC3339Nano)); e != nil {
 			return e
 		}
+		committed := r.Now().UTC()
+		trace := DeliveryTrace{ID: id, Node: f.Node, State: DeliveryQueued, CommandCommittedAt: committed}
+		if e = saveEntity(ctx, tx, id+":delivery:commit", "delivery_trace", id, trace, committed); e != nil {
+			return e
+		}
 	}
 	v.ID = id
 	v.Status = status

@@ -164,3 +164,32 @@ func TestLatestQueueAndDurableResult(t *testing.T) {
 		t.Fatalf("completed work redelivered: %v %v", work, e)
 	}
 }
+
+func TestPendingDispatchesOnlyOneControlInvocationPerNode(t *testing.T) {
+	r := openTest(t, filepath.Join(t.TempDir(), "zero.db"))
+	r.Enroll(context.Background(), "desk", "fp", []string{"display.render", "display.clear"})
+	for _, capability := range []string{"display.render", "display.clear"} {
+		command(t, r, "grant-"+capability, "grants.set", map[string]any{"principal": "owner", "capability": capability, "target": "desk", "state": "ALWAYS_ALLOWED"})
+	}
+	now := r.Now().UTC()
+	for _, item := range []struct{ id, capability string }{{"render-one", "display.render"}, {"clear-two", "display.clear"}} {
+		if _, err := r.db.Exec("INSERT INTO invocations(id,principal,node,capability,input,hash,status,approved,deadline) VALUES(?,?,?,?,?,?,?,1,?)", item.id, "owner", "desk", item.capability, []byte(`{}`), item.id, "QUEUED", now.Add(time.Hour).Format(time.RFC3339Nano)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.db.Exec("INSERT INTO outbox(id,next_at) VALUES(?,?)", item.id, now.Format(time.RFC3339Nano)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	work, err := r.Pending(context.Background(), "desk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(work) != 1 || work[0].ID != "render-one" {
+		t.Fatalf("expected one oldest control invocation, got %+v", work)
+	}
+	work, err = r.Pending(context.Background(), "desk")
+	if err != nil || len(work) != 0 {
+		t.Fatalf("second control dispatched while first is outstanding: %+v %v", work, err)
+	}
+}

@@ -87,6 +87,7 @@ func NewNodeHandler(r *runtime.Runtime) http.Handler {
 			send("session.error", map[string]string{"error": "restore rejected"})
 		}
 		var audioWindow telemetryWindow
+		var controls controlWindow
 		go func() {
 			ticker := time.NewTicker(100 * time.Millisecond)
 			var audioSequence uint64
@@ -95,27 +96,41 @@ func NewNodeHandler(r *runtime.Runtime) http.Handler {
 				select {
 				case <-ctx.Done():
 					return
-				case <-ticker.C:
+				case now := <-ticker.C:
 					if !r.Known(ctx, id, fp) {
 						cancel()
 						return
 					}
-					if frame, ok := r.AudioLevels(ctx, id); ok && frame.Sequence != audioSequence && audioWindow.start(frame.Sequence) {
-						if e := send("display.telemetry", map[string]any{"session_id": sessionID, "sequence": frame.Sequence, "level": frame.Level, "bass": frame.Bass}); e != nil {
+					if controls.available(now) {
+						work, e := r.Pending(ctx, id)
+						if e != nil {
 							cancel()
 							return
 						}
-						audioSequence = frame.Sequence
+						if len(work) != 0 {
+							v := work[0]
+							if !controls.start(v.ID, now, 2*time.Second) {
+								continue
+							}
+							if e = send("capability.invoke", v); e != nil {
+								cancel()
+								return
+							}
+							if e = r.MarkDeliverySent(ctx, id, v.ID); e != nil {
+								cancel()
+								return
+							}
+							// Control always drains before replaceable audio.
+							continue
+						}
 					}
-					work, e := r.Pending(ctx, id)
-					if e != nil {
-						cancel()
-						return
-					}
-					for _, v := range work {
-						if e = send("capability.invoke", v); e != nil {
-							cancel()
-							return
+					if controls.available(now) {
+						if frame, ok := r.AudioLevels(ctx, id); ok && frame.Sequence != audioSequence && audioWindow.start(frame.Sequence) {
+							if e := send("display.telemetry", map[string]any{"session_id": sessionID, "sequence": frame.Sequence, "level": frame.Level, "bass": frame.Bass}); e != nil {
+								cancel()
+								return
+							}
+							audioSequence = frame.Sequence
 						}
 					}
 				}
@@ -160,6 +175,7 @@ func NewNodeHandler(r *runtime.Runtime) http.Handler {
 					e = r.Result(ctx, id, b.ID, b.Status, b.Output)
 				}
 				if e == nil {
+					controls.complete(b.ID)
 					e = send("ack", map[string]string{"id": m.ID})
 				}
 			case "event.publish":

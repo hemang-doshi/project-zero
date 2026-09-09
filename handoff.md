@@ -1,6 +1,6 @@
 # Project Zero — full project handoff
 
-Updated: **2026-09-09 17:55 IST**. Start with [AGENTS.md](AGENTS.md) and [snapshot.md](snapshot.md). This document supplies durable context; the snapshot supplies the newest checkout/installation/test state. Every agent must maintain both.
+Updated: **2026-09-09 18:25 IST**. Start with [AGENTS.md](AGENTS.md) and [snapshot.md](snapshot.md). This document supplies durable context; the snapshot supplies the newest checkout/installation/test state. Every agent must maintain both.
 
 ## 1. Current user direction and project purpose
 
@@ -37,8 +37,8 @@ Canonical product specification: [PROJECT_ZERO_SPEC.md](PROJECT_ZERO_SPEC.md), n
 | --- | --- |
 | Daemon / CLI | `core/cmd/zerod`, `cli/cmd/zero`. Go modular runtime, separate UI lifecycle. |
 | Durable storage | `core/storage`, `core/runtime`. modernc SQLite, WAL/FULL, foreign keys and versioned migrations. Transactions cover durable events/projections/decisions/invocations/outbox; serialized mutation path. Preserve existing history/grants/identity. |
-| Local interface | `core/api/unix.go`, `peer_darwin.go`. Owner-restricted Unix socket with peer identity checks; HTTP/JSON, stable machine output, dry-run/idempotency/audit boundaries. |
-| Node transport | `core/api/nodes.go`, `core/protocol`, `sdk/go`. Mutually authenticated TLS WebSockets, bounded JSON, node enrollment, session fencing, authorization, invocation results and reconciliation. |
+| Local interface | `core/api/unix.go`, `ui.go`, `peer_darwin.go`, and `core/updates`. Owner-restricted Unix HTTP/JSON plus v0.3 snapshot and 25-second change long polling. The change ring is live/in-memory, monotonic, bounded to 1,024 entries, and forces snapshot resync after cursor staleness. |
+| Node transport | `core/api/nodes.go`, `control_window.go`, `core/protocol`, `sdk/go`. Mutually authenticated TLS WebSockets with one reliable control invocation in flight per node, matching-result/deadline release, control-before-audio ordering, bounded JSON, session fencing and reconciliation. |
 | Policy and effects | `core/runtime/actions.go`, `dispatch.go`. Permission states DENIED, ASK, SESSION_ALLOWED, ALWAYS_ALLOWED; deny precedence, exact-action approval, deadlines, desired display restoration and transactional outbox. Never blindly repeat an uncertain non-idempotent effect. |
 | Projects / focus / context | `core/runtime` personal/session/context code. Stable project registration and aliases, explicit end/switch, accumulated elapsed time, provenance/freshness and explicit override precedence. RUNNING time includes runtime downtime; PAUSED time freezes. Projection rebuild must not dispatch physical effects. |
 | Integrations | `integrations/git`, runtime integration/workers code, native helpers. Fixed Git arguments/timeouts on registered paths only, no fetch/scripts/file mutation. Integration work stays outside serialized transactions. Spotify nominally polls every 2 s while enabled/running; Git every 15 s during focus. |
@@ -91,7 +91,7 @@ Do not repeat the earlier completion claims. Initial streaming sent about 20 JSO
 
 Current command queue has two 8,193-byte slots; audio has a separate 1,024-byte overwrite slot. The overflow path sets the firmware `connected` flag false without necessarily closing/restarting the underlying WebSocket. This is an important observed failure path, not a verified complete root cause. A future authorized investigation should model control-message bursts/ACKs and lifecycle recovery; do not simply keep increasing queues/timeouts and declare victory.
 
-The user subsequently measured roughly 20 seconds between a menu pause/resume and the change appearing on the ESP32. The local command path commits immediately and a healthy connected node checks pending work every 100 ms. At 12:33 IST, `zero doctor` reported the desk OFFLINE with last seen `2026-09-09T06:29:42.141Z`, and the production daemon log contained repeated `capability.invoke` write timeouts, broken pipes and closed-connection failures. Treat the delay as failed delivery followed by retry/reconnect, not as an acceptable polling interval. Future acceptance should separately measure command commit, transport send, firmware receipt/result and first rendered frame; target a sub-second visible update while connected and show explicit offline/queued state otherwise.
+The v0.3 branch now prevents daemon invocation bursts and makes frame/command overflow a sticky reconnect request. The firmware main loop clears the authenticated session queues, stops and destroys the actual client, nulls `ws`, and starts a fresh connection. Capability results include render completion/duration, and durable delivery traces cover commit/send/retry/render/result. Host, Go and ESP-IDF tests pass. **This is not physical acceptance**: the 50-command p95/max and Wi-Fi reconnect gates still require an isolated signed build and real device run before production.
 
 `core/api/telemetry.go`/test and the latest changes are uncommitted. Receipt message type is in the envelope list, but a separate receipt-body schema/conformance audit is still missing. Receipt handling currently also passes through general `Seen` metadata persistence; review that cost and lifecycle behavior if resuming flow-control work. Missing receipts suspend streaming until receipt/session recovery; that behavior needs physical coverage.
 
@@ -153,7 +153,7 @@ Authorized release workflow: build/sign with `python3 tools/build-macos.py`; pre
 
 1. Read these three root documents and the current user request. Check `git status`, installed versions and health without changing session state.
 2. Build-7 is preserved in `486c465` with an explicit non-acceptance commit. Use the `codex/v03-native-app` worktree and do not sweep the primary checkout’s unrelated untracked files into this branch.
-3. Execute the approved v0.3 plan checkpoint by checkpoint with tests before implementation and isolated development data. Treat failed physical captures and unsupported Codex isolation as blockers even when software tests pass.
+3. Execute the approved v0.3 plan checkpoint by checkpoint with tests before implementation and isolated development data. The next code boundary is the `ZeroApp` scene and live change reducer; physical delivery acceptance remains deferred until the package gate. Treat failed captures and unsupported Codex isolation as blockers even when software tests pass.
 4. Update snapshot with exact outcomes/current dirty work, and reconcile this handoff before ending. Keep logs and long incident details in evidence files; never turn AGENTS.md into a running diary.
 
 The AGENTS.md base is the community `multica-ai/andrej-karpathy-skills` guidance at commit `2c606141936f1eeef17fa3043a72095b4765b9c2`, adapted to agent-neutral naming. Upstream README declares MIT and explicitly invites copying/customization; no claim is made that Karpathy authored that repository.

@@ -1,6 +1,6 @@
 # Current working snapshot
 
-Updated: **2026-09-09 17:55 IST**. Read [handoff.md](handoff.md) for project context and recovery details. Every agent must refresh both files after substantive work.
+Updated: **2026-09-09 18:25 IST**. Read [handoff.md](handoff.md) for project context and recovery details. Every agent must refresh both files after substantive work.
 
 ## User’s latest direction
 
@@ -21,12 +21,14 @@ Known commands remain deterministic. Luna is `gpt-5.6-luna` medium and must stay
 
 ## Active v0.3 implementation inventory
 
-- Checkpoint 1 documentation is in progress: the canonical spec header/ratification now says v0.3; the approved finalized HTML/metadata were copied exactly; the approved plan is saved at `docs/superpowers/plans/2026-09-09-v03-native-command-center.md`.
-- No runtime behavior has been changed yet on the v0.3 branch. The preserved build-7 transport state remains the starting point for test-first repair.
+- Checkpoint 1 is committed at `e5b969c`: the canonical spec is v0.3, the approved HTML/metadata match their source byte-for-byte, and the approved plan is saved.
+- Checkpoints 2–3 are implemented but not yet committed: one reliable node control invocation can be outstanding; matching result/deadline releases it; control drains before replaceable audio. Firmware frame/queue overflow requests a main-loop teardown that stops/destroys the actual WebSocket, clears queues/session state, sets `ws = NULL`, and reconnects. Results carry revision and render timing.
+- Durable `delivery_trace` entities correlate command commit, transport send/retry, device render completion and result receipt, with queued/connected/retrying/failed/acknowledged states and safe adoption of pre-v0.3 queued work.
+- `core/updates` provides a 1,024-change monotonic ring with blocking wakeup, timeout and stale-cursor resync. `/v0.1/ui/snapshot` and `/v0.1/ui/changes` are registered on the owner socket. Typed Swift DTOs and `ZeroAPIClient` support 25-second polling and a 2 MiB response bound; the app has not yet switched from its old refresh loop.
 
 ## Latest results and open failures
 
-- Worktree baseline on 9 September: `make test`, Swift package tests, ESP-IDF/host firmware tests, actual-renderer pixel tests, release/schema checks, and installer tests passed. One Swift live-socket test was skipped because no development daemon was intentionally started. The initial firmware attempt failed only because the ignored ESP-IDF runtime was absent from the worktree; after linking the installed toolchain, the full gate passed.
+- Worktree baseline on 9 September: `make test`, Swift package tests, ESP-IDF/host firmware tests, actual-renderer pixel tests, release/schema checks, and installer tests passed. New focused Go runtime/API/update/integration tests, Swift DTO tests, C lifecycle host test, renderer tests, and a full ESP-IDF build pass. One Swift live-socket test remains intentionally skipped because no development daemon was started.
 - **Connection issue NOT fixed.** Last build-7 physical capture, `.runtime/flow-acceptance.log`, reached 340 audio frames / 313 accepted, then `ZERO COMMAND QUEUE OVERFLOW`; firmware set socket/welcomed false and remained offline for the rest of that capture. At 12:33 IST, `zero doctor` reported the desk OFFLINE with last seen `2026-09-09T06:29:42.141Z`; the daemon log contains repeated `capability.invoke` write timeouts and closed-connection failures. The command commits locally and the connected-node loop polls pending display work every 100 ms, so the user-observed roughly 20-second pause/resume delay is evidence of broken link/retry/reconnect behavior, not the intended dispatch cadence. Do not claim the receipt window established stability.
 - **Display band unresolved, user says leave it.** The supplied photo shows a dark horizontal band through the header and into the background. White was clean; stationary gray retained the band with drawing paused. Full reference initialization did not remove it. Panel/cover/controller behavior is implicated; exact physical cause is not established.
 - The earlier desktop-attachment blocker has materially changed: this installed Codex now exposes a supported app-server transport that can reuse the existing ChatGPT login and list/start model-backed work for a custom frontend. End-to-end Project Zero thread handling, approvals, cancellation, tool isolation and voice transcription are not implemented or proven. Optional model parsing remains disabled in the current runtime.
@@ -37,4 +39,4 @@ Known commands remain deterministic. Luna is `gpt-5.6-luna` medium and must stay
 
 The last bounded serial capture is no longer an active tool session; no new collector was started for this handoff. The read-only Codex app-server/model-list probe exited normally. Production services were left running and user state unchanged. `git diff --check -- snapshot.md handoff.md` passed after documenting this review. Do not restart the paused hourly AI automation or obsolete soak collector.
 
-Continue checkpoint 1 with a documentation commit, then checkpoint 2 test-first. Start with one in-flight control invocation per node and real firmware WebSocket teardown/reset on overflow. Do not flash or alter production while developing. Keep the display band parked.
+Commit the tested transport/change-channel slice, then replace the menu-only Swift scene with the approved `ZeroApp` shell and snapshot/change reducer. Do not flash or alter production while developing. Physical latency/reconnect acceptance remains pending and must not be inferred from host tests.

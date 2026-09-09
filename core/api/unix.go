@@ -14,6 +14,7 @@ import (
 	"projectzero.local/zero/core/identity"
 	"projectzero.local/zero/core/release"
 	"projectzero.local/zero/core/runtime"
+	"projectzero.local/zero/core/updates"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +54,8 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, path string, ca *identit
 		return nil, e
 	}
 	mux := http.NewServeMux()
+	hub := updates.New(1024)
+	r.SetChangePublisher(hub)
 	reply := func(w http.ResponseWriter, v any) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(v)
@@ -62,6 +65,7 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, path string, ca *identit
 		w.WriteHeader(400)
 		json.NewEncoder(w).Encode(map[string]string{"error": e.Error()})
 	}
+	registerUIRoutes(mux, r, hub, reply, fail)
 	mux.HandleFunc("GET /v0.1/policies/report", func(w http.ResponseWriter, q *http.Request) {
 		v, e := r.DailyReport(q.Context())
 		if e != nil {
@@ -279,7 +283,7 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, path string, ca *identit
 		}
 		reply(w, map[string]any{"certificate": cert, "ca": ca.Cert, "node": b.Node})
 	})
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second}
 	go func() { <-ctx.Done(); srv.Close() }()
 	go srv.Serve(&ownerListener{l})
 	return srv, nil
