@@ -41,6 +41,12 @@ availability, bounded quota summary when available, FluidAudio 0.15.6, and the
 isolated data/socket paths. Luna being advertised does not enable Luna routing;
 the classifier remains unavailable until the adversarial isolation gate passes.
 
+The development and installed bundles intentionally share the stable bundle
+identifier. After UI verification, terminate the process whose executable path
+is under `.runtime/v03-build` and confirm that only the installed
+`~/Applications/Zero.app` processes remain. Do not rely on the bundle identifier
+alone when selecting a process during parallel development/production checks.
+
 Voice model download is an explicit in-app action. Assets live under the
 selected user's `Application Support/ProjectZero/models` directory. Audio stays
 in memory and only the final transcript is retained.

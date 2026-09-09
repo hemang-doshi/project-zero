@@ -1,6 +1,6 @@
 # Current working snapshot
 
-Updated: **2026-09-09 21:47 IST**. Read [handoff.md](handoff.md) for durable
+Updated: **2026-09-09 21:55 IST**. Read [handoff.md](handoff.md) for durable
 architecture and recovery context. Every agent must refresh both files after
 substantive work.
 
@@ -31,7 +31,9 @@ pay-as-you-go route, silent fallback or automatic model call is allowed.
   render schemas `0.1`/`0.2`, database level `2`.
 - Installed production remains `0.2.0-7`. Read-only verification at 21:42 IST
   found only the production `zerod` (~30 MiB RSS) and `ZeroMenu` (~40 MiB RSS).
-  No development process remained after acceptance cleanup.
+  A stray stable-memory development `ZeroApp` was found after acceptance because
+  dev and production intentionally share a bundle identifier; it was terminated
+  by exact executable path. No development process remained after the final check.
 - Production data, history, Keychain authority, grants, signing identity and
   paired keys were not changed. No firmware was flashed.
 

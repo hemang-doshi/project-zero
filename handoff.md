@@ -1,6 +1,6 @@
 # Project Zero — full project handoff
 
-Updated: **2026-09-09 21:47 IST**. Start with [AGENTS.md](AGENTS.md) and
+Updated: **2026-09-09 21:55 IST**. Start with [AGENTS.md](AGENTS.md) and
 [snapshot.md](snapshot.md). This document records durable architecture,
 boundaries, evidence and recovery context; the snapshot records the newest
 checkout/process/test state.
@@ -120,6 +120,11 @@ Installation preflights authority, stages a signed bundle, captures a consistent
 SQLite/WAL backup and restores on failed health. v0.3 installer tests and dry-run
 cover old `ZeroMenu` termination and v0.2 rollback compatibility, but production
 upgrade, permission continuity and full installed rollback remain unaccepted.
+
+Development and production intentionally share `dev.projectzero.menu`. Process
+cleanup and diagnostics must select the exact executable path, not only the
+bundle identifier. A stable-memory development app left after isolated acceptance
+was found and terminated; the final process check contained production only.
 
 Read [v0.3 installation](docs/runbooks/v03-installation.md),
 [v0.3 development](docs/runbooks/v03-development.md),
