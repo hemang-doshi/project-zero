@@ -1,6 +1,6 @@
 # Project Zero — full project handoff
 
-Updated: **2026-09-09 19:05 IST**. Start with [AGENTS.md](AGENTS.md) and [snapshot.md](snapshot.md). This document supplies durable context; the snapshot supplies the newest checkout/installation/test state. Every agent must maintain both.
+Updated: **2026-09-09 19:50 IST**. Start with [AGENTS.md](AGENTS.md) and [snapshot.md](snapshot.md). This document supplies durable context; the snapshot supplies the newest checkout/installation/test state. Every agent must maintain both.
 
 ## 1. Current user direction and project purpose
 
@@ -44,6 +44,9 @@ Canonical product specification: [PROJECT_ZERO_SPEC.md](PROJECT_ZERO_SPEC.md), n
 | Integrations | `integrations/git`, runtime integration/workers code, native helpers. Fixed Git arguments/timeouts on registered paths only, no fetch/scripts/file mutation. Integration work stays outside serialized transactions. Spotify nominally polls every 2 s while enabled/running; Git every 15 s during focus. |
 | Native UI | `apps/macos`: `ZeroApp` is a normal three-pane SwiftUI window plus compact `MenuBarExtra`, preserving bundle and LaunchAgent identities. `ZeroKit` owns typed DTO/transport; helpers remain separately scoped. The approved project-first design, change long-poll, persistent command identity, desk uncertainty and H:MM:SS timer are implemented in the current checkpoint. |
 | Codex bridge | `integrations/codex`, `core/api/codex_routes.go`: supervised pinned `0.153.4` App Server over bounded newline-delimited JSON-RPC, ChatGPT-only auth, exact model validation, paginated metadata/turn/item reads, exact-path project grouping and external-active read-only policy. The generated v2 contract and digest are checked in. Mutating turns, approvals and routing remain the next checkpoint. |
+| Routing / operations | `core/routing`, `core/runtime/codex.go`, `core/api/codex_commands.go`: deterministic commands bypass models; inferred/voice coding is an editable proposal; explicit typed Codex imperatives select exact Sol medium. Durable acquire-once operations bind owned threads and make uncertainty terminal. Luna is hard-disabled pending its isolation gate. |
+| Local voice | `apps/macos/Sources/ZeroVoice`: exact FluidAudio `0.15.6`, explicit local model acquisition, microphone capture converted to 16 kHz PCM in memory, transcript-only finish, Carbon `⌥Space`, HUD and exact reversible auto-send policy. No cloud audio path or temporary PCM file exists. |
+| Skill evolution | `core/skills`: bounded Phase-1 semantics only, adapted with provenance from the approved Hermes self-evolution commit. Eligibility, seeded splits, constraints, held-out gate, 12-turn budget, immutable SHA-256 artifacts, project scope and rollback are implemented; durable candidate API/run orchestration remains pending. |
 | ESP32 | `nodes/esp32-desk/main`: protocol parser, rendering, provisioning, keys, debounced BOOT, Wi-Fi/WebSocket lifecycle. |
 | Schemas / generators | `proto/schemas`, `proto/fixtures`; `tools/schema-gen.py`, `tools/release-gen.py`. Display fixtures run in Go and C. Do not manually diverge generated metadata. |
 | Install / recovery | `tools/build-macos.py`, `install-release.py`, `setup-signing.py`; `docs/runbooks/`. |
@@ -154,7 +157,7 @@ Authorized release workflow: build/sign with `python3 tools/build-macos.py`; pre
 
 1. Read these three root documents and the current user request. Check `git status`, installed versions and health without changing session state.
 2. Build-7 is preserved in `486c465` with an explicit non-acceptance commit. Use the `codex/v03-native-app` worktree and do not sweep the primary checkout’s unrelated untracked files into this branch.
-3. Execute the approved v0.3 plan checkpoint by checkpoint with tests before implementation and isolated development data. The native shell and read-only Codex bridge are the current tested dirty checkpoint; next implement idempotent Codex operations and routing, while keeping Luna fail-closed pending isolation. Physical delivery acceptance remains deferred until the package gate. Treat failed captures and unsupported Codex isolation as blockers even when software tests pass.
+3. Execute the approved v0.3 plan checkpoint by checkpoint with tests before implementation and isolated development data. The current dirty checkpoint contains tested routing, acquire-once Sol operations, local voice and the pure bounded skill core. Next finish durable skill APIs/Codex approvals and packaging/diagnostics. Keep Luna fail-closed pending isolation. Physical delivery acceptance remains deferred until the package gate. Treat failed captures and unsupported Codex isolation as blockers even when software tests pass.
 4. Update snapshot with exact outcomes/current dirty work, and reconcile this handoff before ending. Keep logs and long incident details in evidence files; never turn AGENTS.md into a running diary.
 
 The AGENTS.md base is the community `multica-ai/andrej-karpathy-skills` guidance at commit `2c606141936f1eeef17fa3043a72095b4765b9c2`, adapted to agent-neutral naming. Upstream README declares MIT and explicitly invites copying/customization; no claim is made that Karpathy authored that repository.

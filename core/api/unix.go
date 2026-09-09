@@ -61,6 +61,7 @@ func ServeUnixWithCodex(ctx context.Context, r *runtime.Runtime, path string, ca
 	mux := http.NewServeMux()
 	hub := updates.New(1024)
 	r.SetChangePublisher(hub)
+	codexCommands := newCodexDispatcher(ctx, r, codex, filepath.Dir(path))
 	if codex != nil {
 		codex.SetChangePublisher(func(kind string, value any) { hub.Publish(kind, value) })
 	}
@@ -235,6 +236,9 @@ func ServeUnixWithCodex(ctx context.Context, r *runtime.Runtime, path string, ca
 		if e != nil {
 			fail(w, e)
 			return
+		}
+		if strings.HasPrefix(v.Op, "codex.") && out.Status == "QUEUED" {
+			codexCommands.Submit(v)
 		}
 		reply(w, out)
 	})

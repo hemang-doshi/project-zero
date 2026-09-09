@@ -45,7 +45,7 @@ private struct ProjectSidebar: View {
     @ObservedObject var model: ZeroAppModel
 
     var groups: [SidebarGroup] {
-        SidebarGrouper.groups(projects: model.projects, attentionCount: model.approvals.count)
+        SidebarGrouper.groups(projects: model.projects, threads: model.threads, attentionCount: model.approvals.count)
     }
 
     var body: some View {
@@ -171,6 +171,9 @@ private struct ConversationWorkspace: View {
                             .font(.caption).foregroundStyle(DesignTokens.amber)
                     }
                     NarrativeCard(icon: "Z", label: "ZERO", text: "Project Zero is ready. Known commands stay local. Unknown conversation can route to Luna only after its isolation gate passes; coding proposals require your review before Sol starts.")
+                    if let thread = model.selectedThread {
+                        NarrativeCard(icon: "C", label: thread.readOnly ? "CODEX · READ-ONLY" : "CODEX", text: thread.preview.isEmpty ? (thread.name ?? "No preview") : thread.preview)
+                    }
                     if !model.approvals.isEmpty {
                         NarrativeCard(icon: "!", label: "NEEDS ATTENTION", text: "\(model.approvals.count) action\(model.approvals.count == 1 ? "" : "s") waiting for an explicit decision.")
                     }
@@ -193,6 +196,7 @@ private struct ConversationWorkspace: View {
     }
 
     private var title: String {
+        if let thread = model.selectedThread { return thread.name ?? "Codex task" }
         if let project = model.projects.first(where: { $0.id == model.selectedSidebarID }) { return project.name }
         switch model.selectedSidebarID {
         case "attention": return "Needs attention"
@@ -231,8 +235,10 @@ private struct Composer: View {
                 Text("AUTO · Luna → Sol").font(.caption.monospaced()).foregroundStyle(DesignTokens.cyan)
                 Spacer()
                 Text("Hold ⌥Space to talk").font(.caption2).foregroundStyle(.secondary)
-                Button { } label: { Image(systemName: "mic") }.disabled(true).accessibilityLabel("Push to talk unavailable until local model setup")
-                Button { } label: { Image(systemName: "arrow.up") }.disabled(model.composer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button { Task { await model.toggleVoiceButton() } } label: { Image(systemName: model.voiceCapturing ? "stop.fill" : "mic") }
+                    .accessibilityLabel(model.voiceCapturing ? "Stop push to talk" : "Start push to talk")
+                Button { Task { await model.sendComposer() } } label: { Image(systemName: model.pendingProposal == nil ? "arrow.up" : "checkmark") }
+                    .disabled(model.composer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.busy)
                     .accessibilityLabel("Send")
             }
         }

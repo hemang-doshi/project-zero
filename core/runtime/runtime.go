@@ -259,6 +259,8 @@ func (r *Runtime) Execute(ctx context.Context, principal string, q Request) (Res
 		r.PublishChange("approval.changed", map[string]string{"command_id": q.ID})
 	case q.Op == "capabilities.invoke":
 		r.PublishChange("delivery.changed", map[string]string{"invocation_id": v.ID})
+	case strings.HasPrefix(q.Op, "codex."):
+		r.PublishChange("codex.turn.changed", map[string]string{"operation_id": q.ID, "state": v.Status})
 	}
 	return v, nil
 }
@@ -270,7 +272,7 @@ func (r *Runtime) validate(ctx context.Context, tx *sql.Tx, p string, q Request)
 }
 
 func (r *Runtime) List(ctx context.Context, kind string) ([]map[string]any, error) {
-	queries := map[string]string{"node_profiles": "SELECT key AS id,value FROM entities WHERE kind='node_profile'", "nodes": "SELECT id,revoked,capabilities,last_seen FROM nodes", "events": "SELECT * FROM events ORDER BY seq DESC LIMIT 500", "audit": "SELECT * FROM audit_entries ORDER BY seq DESC LIMIT 500", "grants": "SELECT * FROM grants", "approvals": "SELECT id,node,capability,input,hash,status,deadline FROM invocations WHERE status='WAITING_APPROVAL'", "invocations": "SELECT * FROM invocations ORDER BY rowid DESC LIMIT 500", "delivery_traces": "SELECT key AS id,value FROM entities WHERE kind='delivery_trace' ORDER BY rowid DESC LIMIT 100", "firings": "SELECT key AS id,value FROM entities WHERE kind='firing' ORDER BY rowid DESC LIMIT 500", "state": "SELECT * FROM state_values", "projects": "SELECT key AS id,value FROM entities WHERE kind='project'", "context": "SELECT key,value FROM entities WHERE kind='context'"}
+	queries := map[string]string{"node_profiles": "SELECT key AS id,value FROM entities WHERE kind='node_profile'", "nodes": "SELECT id,revoked,capabilities,last_seen FROM nodes", "events": "SELECT * FROM events ORDER BY seq DESC LIMIT 500", "audit": "SELECT * FROM audit_entries ORDER BY seq DESC LIMIT 500", "grants": "SELECT * FROM grants", "approvals": "SELECT id,node,capability,input,hash,status,deadline FROM invocations WHERE status='WAITING_APPROVAL'", "invocations": "SELECT * FROM invocations ORDER BY rowid DESC LIMIT 500", "delivery_traces": "SELECT key AS id,value FROM entities WHERE kind='delivery_trace' ORDER BY rowid DESC LIMIT 100", "codex_operations": "SELECT key AS id,value FROM entities WHERE kind='codex_operation' ORDER BY rowid DESC LIMIT 100", "codex_bindings": "SELECT key AS id,value FROM entities WHERE kind='codex_binding' ORDER BY rowid DESC LIMIT 100", "firings": "SELECT key AS id,value FROM entities WHERE kind='firing' ORDER BY rowid DESC LIMIT 500", "state": "SELECT * FROM state_values", "projects": "SELECT key AS id,value FROM entities WHERE kind='project'", "context": "SELECT key,value FROM entities WHERE kind='context'"}
 	query, ok := queries[kind]
 	if !ok {
 		return nil, fmt.Errorf("VALIDATION: unknown collection")

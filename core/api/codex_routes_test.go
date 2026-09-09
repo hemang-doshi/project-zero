@@ -11,6 +11,20 @@ import (
 type fakeCodexProvider struct{ owned map[string]bool }
 
 func (f fakeCodexProvider) SetChangePublisher(func(string, any)) {}
+func (f fakeCodexProvider) ClaimOwned(string, string) error      { return nil }
+func (f fakeCodexProvider) StartThread(context.Context, codexbridge.Workload, string) (codexbridge.Thread, error) {
+	return codexbridge.Thread{}, nil
+}
+func (f fakeCodexProvider) ResumeThread(context.Context, string, codexbridge.Workload, string) (codexbridge.Thread, error) {
+	return codexbridge.Thread{}, nil
+}
+func (f fakeCodexProvider) StartTurn(context.Context, string, string, string, codexbridge.Workload, any) (codexbridge.StartedTurn, error) {
+	return codexbridge.StartedTurn{}, nil
+}
+func (f fakeCodexProvider) SteerTurn(context.Context, string, string, string, string) error {
+	return nil
+}
+func (f fakeCodexProvider) InterruptTurn(context.Context, string, string) error { return nil }
 func (f fakeCodexProvider) Snapshot() codexbridge.SupervisorState {
 	return codexbridge.SupervisorState{Running: true}
 }

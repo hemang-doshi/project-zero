@@ -11,15 +11,78 @@ type fakeRPC struct {
 	responses map[string]json.RawMessage
 	calls     []string
 	notes     []string
+	params    map[string][]map[string]any
 }
 
-func (f *fakeRPC) Call(_ context.Context, method string, _ any, out any) error {
+func (f *fakeRPC) Call(_ context.Context, method string, params any, out any) error {
 	f.calls = append(f.calls, method)
+	if f.params == nil {
+		f.params = map[string][]map[string]any{}
+	}
+	encoded, _ := json.Marshal(params)
+	var captured map[string]any
+	_ = json.Unmarshal(encoded, &captured)
+	f.params[method] = append(f.params[method], captured)
 	value, ok := f.responses[method]
 	if !ok {
 		return fmt.Errorf("unexpected method %s", method)
 	}
 	return json.Unmarshal(value, out)
+}
+
+func TestSolStartAndTurnUseExactWorkspaceBoundary(t *testing.T) {
+	fake := &fakeRPC{responses: map[string]json.RawMessage{
+		"thread/start": json.RawMessage(`{"thread":{"id":"owned","name":null,"preview":"","cwd":"/repo","status":{"type":"idle"},"createdAt":1,"updatedAt":1},"model":"gpt-5.6-sol","modelProvider":"openai","cwd":"/repo","approvalPolicy":"on-request","approvalsReviewer":"user","sandbox":{"type":"workspaceWrite","writableRoots":["/repo"],"networkAccess":false}}`),
+		"turn/start":   json.RawMessage(`{"turn":{"id":"turn-1","items":[],"status":"inProgress","error":null}}`),
+	}}
+	bridge := NewBridge(fake)
+	bridge.state = Status{Authentication: "chatgpt", SolAvailable: true, LunaAvailable: true}
+	thread, err := bridge.StartThread(context.Background(), SolCoding, "/repo")
+	if err != nil || thread.ID != "owned" || !bridge.CanMutate(thread) {
+		t.Fatalf("start: %#v %v", thread, err)
+	}
+	if _, err = bridge.StartTurn(context.Background(), thread.ID, "fix it", "command-1", SolCoding, nil); err != nil {
+		t.Fatal(err)
+	}
+	start := fake.params["thread/start"][0]
+	if start["model"] != SolModel || start["sandbox"] != "workspace-write" || start["allowProviderModelFallback"] != false || start["approvalPolicy"] != "on-request" {
+		t.Fatalf("unsafe Sol thread params: %#v", start)
+	}
+	turn := fake.params["turn/start"][0]
+	policy := turn["sandboxPolicy"].(map[string]any)
+	if turn["model"] != SolModel || turn["effort"] != MediumEffort || policy["networkAccess"] != false || policy["type"] != "workspaceWrite" {
+		t.Fatalf("unsafe Sol turn params: %#v", turn)
+	}
+}
+
+func TestLunaClassifierHasNoToolsContextOrWorkspace(t *testing.T) {
+	fake := &fakeRPC{responses: map[string]json.RawMessage{
+		"thread/start": json.RawMessage(`{"thread":{"id":"luna","name":null,"preview":"","cwd":"/private/empty","status":{"type":"idle"},"createdAt":1,"updatedAt":1},"model":"gpt-5.6-luna","modelProvider":"openai","cwd":"/private/empty","approvalPolicy":"never","approvalsReviewer":"user","sandbox":{"type":"readOnly","networkAccess":false}}`),
+		"turn/start":   json.RawMessage(`{"turn":{"id":"turn-luna","items":[],"status":"inProgress","error":null}}`),
+	}}
+	bridge := NewBridge(fake)
+	bridge.state = Status{Authentication: "chatgpt", SolAvailable: true, LunaAvailable: true}
+	thread, err := bridge.StartThread(context.Background(), LunaClassifier, "/private/empty")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = bridge.StartTurn(context.Background(), thread.ID, "unknown input", "command-2", LunaClassifier, RouteDecisionSchema()); err != nil {
+		t.Fatal(err)
+	}
+	start := fake.params["thread/start"][0]
+	if start["model"] != LunaModel || start["sandbox"] != "read-only" || start["approvalPolicy"] != "never" {
+		t.Fatalf("unsafe Luna thread params: %#v", start)
+	}
+	for _, field := range []string{"dynamicTools", "environments", "runtimeWorkspaceRoots", "selectedCapabilityRoots"} {
+		if values, ok := start[field].([]any); !ok || len(values) != 0 {
+			t.Fatalf("Luna %s not explicitly empty: %#v", field, start[field])
+		}
+	}
+	turn := fake.params["turn/start"][0]
+	policy := turn["sandboxPolicy"].(map[string]any)
+	if policy["type"] != "readOnly" || policy["networkAccess"] != false || turn["additionalContext"] != nil {
+		t.Fatalf("unsafe Luna turn params: %#v", turn)
+	}
 }
 func (f *fakeRPC) Notify(method string, _ any) error { f.notes = append(f.notes, method); return nil }
 

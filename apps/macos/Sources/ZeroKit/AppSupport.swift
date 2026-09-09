@@ -21,13 +21,19 @@ public struct SidebarGroup: Equatable, Identifiable, Sendable {
 }
 
 public enum SidebarGrouper {
-    public static func groups(projects: [ProjectSummary], attentionCount: Int) -> [SidebarGroup] {
-        let personal = SidebarGroup(title: "PERSONAL", items: [
+    public static func groups(projects: [ProjectSummary], threads: [CodexThreadSummary] = [], attentionCount: Int) -> [SidebarGroup] {
+        var personalItems = [
             SidebarItem(id: "inbox", title: "Inbox", subtitle: "General conversation", badge: nil),
             SidebarItem(id: "attention", title: "Needs attention", subtitle: nil, badge: attentionCount > 0 ? attentionCount : nil)
-        ])
-        let projectItems = projects.filter { !$0.removed }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }.map {
-            SidebarItem(id: $0.id, title: $0.name, subtitle: $0.path, badge: nil)
+        ]
+        personalItems.append(contentsOf: threads.filter(\.inbox).map { SidebarItem(id: "thread:\($0.id)", title: "↳ " + ($0.name ?? $0.preview), subtitle: $0.status.type, badge: nil) })
+        let personal = SidebarGroup(title: "PERSONAL", items: personalItems)
+        var projectItems: [SidebarItem] = []
+        for project in projects.filter({ !$0.removed }).sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
+            projectItems.append(SidebarItem(id: project.id, title: project.name, subtitle: project.path, badge: nil))
+            projectItems.append(contentsOf: threads.filter { $0.projectID == project.id }.map {
+                SidebarItem(id: "thread:\($0.id)", title: "↳ " + ($0.name ?? $0.preview), subtitle: $0.readOnly ? "Read-only · \($0.status.type)" : $0.status.type, badge: nil)
+            })
         }
         let library = SidebarGroup(title: "LIBRARY", items: [
             SidebarItem(id: "skills", title: "Skills", subtitle: "Evidence-led improvements", badge: nil),

@@ -3,6 +3,7 @@ package codex
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"sync"
 	"time"
 )
@@ -20,10 +21,11 @@ type Supervisor struct {
 	client     *Client
 	state      SupervisorState
 	onChange   func(string, any)
+	owned      map[string]string
 }
 
 func NewSupervisor(executable string, onChange func(string, any)) *Supervisor {
-	return &Supervisor{executable: executable, onChange: onChange}
+	return &Supervisor{executable: executable, onChange: onChange, owned: map[string]string{}}
 }
 
 func (s *Supervisor) SetChangePublisher(publish func(string, any)) {
@@ -95,10 +97,28 @@ func (s *Supervisor) Run(ctx context.Context) {
 
 func (s *Supervisor) setReady(client *Client, bridge *Bridge, status Status) {
 	s.mu.Lock()
+	for threadID, root := range s.owned {
+		_ = bridge.ClaimOwned(threadID, root)
+	}
 	s.client = client
 	s.bridge = bridge
 	s.state = SupervisorState{Running: true, Status: status}
 	s.mu.Unlock()
+}
+
+func (s *Supervisor) ClaimOwned(threadID, root string) error {
+	s.mu.Lock()
+	if threadID == "" || !filepath.IsAbs(root) {
+		s.mu.Unlock()
+		return fmt.Errorf("invalid Codex thread binding")
+	}
+	s.owned[threadID] = filepath.Clean(root)
+	bridge := s.bridge
+	s.mu.Unlock()
+	if bridge != nil {
+		return bridge.ClaimOwned(threadID, root)
+	}
+	return nil
 }
 
 func (s *Supervisor) setUnavailable(err error) {
@@ -156,4 +176,52 @@ func (s *Supervisor) ListItems(ctx context.Context, id, turn, cursor string) (It
 func (s *Supervisor) CanMutate(thread Thread) bool {
 	b, err := s.ready()
 	return err == nil && b.CanMutate(thread)
+}
+
+func (s *Supervisor) StartThread(ctx context.Context, workload Workload, cwd string) (Thread, error) {
+	b, err := s.ready()
+	if err != nil {
+		return Thread{}, err
+	}
+	thread, err := b.StartThread(ctx, workload, cwd)
+	if err == nil {
+		_ = s.ClaimOwned(thread.ID, cwd)
+	}
+	return thread, err
+}
+
+func (s *Supervisor) ResumeThread(ctx context.Context, id string, workload Workload, cwd string) (Thread, error) {
+	b, err := s.ready()
+	if err != nil {
+		return Thread{}, err
+	}
+	thread, err := b.ResumeThread(ctx, id, workload, cwd)
+	if err == nil {
+		_ = s.ClaimOwned(id, cwd)
+	}
+	return thread, err
+}
+
+func (s *Supervisor) StartTurn(ctx context.Context, threadID, prompt, commandID string, workload Workload, schema any) (StartedTurn, error) {
+	b, err := s.ready()
+	if err != nil {
+		return StartedTurn{}, err
+	}
+	return b.StartTurn(ctx, threadID, prompt, commandID, workload, schema)
+}
+
+func (s *Supervisor) SteerTurn(ctx context.Context, threadID, turnID, prompt, commandID string) error {
+	b, err := s.ready()
+	if err != nil {
+		return err
+	}
+	return b.SteerTurn(ctx, threadID, turnID, prompt, commandID)
+}
+
+func (s *Supervisor) InterruptTurn(ctx context.Context, threadID, turnID string) error {
+	b, err := s.ready()
+	if err != nil {
+		return err
+	}
+	return b.InterruptTurn(ctx, threadID, turnID)
 }

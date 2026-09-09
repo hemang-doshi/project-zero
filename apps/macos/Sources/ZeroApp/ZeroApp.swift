@@ -50,6 +50,14 @@ struct ZeroApp: App {
                 .pickerStyle(.segmented)
                 Text("Codex authentication and local voice models are managed by zerod. Project Zero never asks this app for an API key.")
                     .font(.caption).foregroundStyle(.secondary)
+                if let progress = model.voiceDownloadProgress {
+                    ProgressView("Downloading Parakeet Unified locally…", value: progress)
+                    Button("Cancel download") { model.cancelVoiceModelDownload() }
+                } else if model.voiceModelsReady {
+                    Label("Local voice model ready", systemImage: "checkmark.circle")
+                } else {
+                    Button("Download local voice model") { model.prepareVoiceModels() }
+                }
             }
             .padding(20)
             .frame(width: 430)

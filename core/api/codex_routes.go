@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"projectzero.local/zero/core/routing"
 	"projectzero.local/zero/core/runtime"
 	codexbridge "projectzero.local/zero/integrations/codex"
 )
@@ -17,6 +18,12 @@ type CodexProvider interface {
 	ListTurns(context.Context, string, string) (codexbridge.TurnPage, error)
 	ListItems(context.Context, string, string, string) (codexbridge.ItemPage, error)
 	CanMutate(codexbridge.Thread) bool
+	ClaimOwned(string, string) error
+	StartThread(context.Context, codexbridge.Workload, string) (codexbridge.Thread, error)
+	ResumeThread(context.Context, string, codexbridge.Workload, string) (codexbridge.Thread, error)
+	StartTurn(context.Context, string, string, string, codexbridge.Workload, any) (codexbridge.StartedTurn, error)
+	SteerTurn(context.Context, string, string, string, string) error
+	InterruptTurn(context.Context, string, string) error
 }
 
 type CodexThreadSummary struct {
@@ -46,6 +53,39 @@ func groupCodexThreads(threads []codexbridge.Thread, projects []runtime.Project,
 }
 
 func registerCodexRoutes(mux *http.ServeMux, r *runtime.Runtime, provider CodexProvider, reply func(http.ResponseWriter, any), fail func(http.ResponseWriter, error)) {
+	mux.HandleFunc("POST /v0.1/routing/decision", func(w http.ResponseWriter, q *http.Request) {
+		var body struct {
+			Text      string `json:"text"`
+			Origin    string `json:"origin"`
+			ProjectID string `json:"project_id"`
+		}
+		q.Body = http.MaxBytesReader(w, q.Body, 8192)
+		if err := decodeStrict(q.Body, &body); err != nil {
+			fail(w, err)
+			return
+		}
+		projects, err := r.Projects(q.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		routeProjects := make([]routing.Project, 0, len(projects))
+		for _, project := range projects {
+			routeProjects = append(routeProjects, routing.Project{ID: project.ID, Name: project.Name, Path: project.Path, Aliases: project.Aliases})
+		}
+		origin := routing.Origin(body.Origin)
+		if origin != routing.Typed && origin != routing.Voice {
+			fail(w, fmt.Errorf("VALIDATION: origin must be typed or voice"))
+			return
+		}
+		decision, err := routing.New(routeProjects).Decide(routing.Input{Text: body.Text, Origin: origin, ProjectID: body.ProjectID})
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, decision)
+	})
+
 	mux.HandleFunc("GET /v0.1/codex/threads", func(w http.ResponseWriter, q *http.Request) {
 		if provider == nil || !provider.Snapshot().Running {
 			fail(w, fmt.Errorf("UNAVAILABLE: Codex App Server unavailable"))
@@ -62,6 +102,15 @@ func registerCodexRoutes(mux *http.ServeMux, r *runtime.Runtime, provider CodexP
 			return
 		}
 		reply(w, map[string]any{"data": groupCodexThreads(page.Data, projects, provider), "next_cursor": page.NextCursor})
+	})
+
+	mux.HandleFunc("GET /v0.1/codex/operations/{operation_id}", func(w http.ResponseWriter, q *http.Request) {
+		record, err := r.CodexOperation(q.Context(), q.PathValue("operation_id"))
+		if err != nil {
+			fail(w, fmt.Errorf("VALIDATION: Codex operation not found"))
+			return
+		}
+		reply(w, record)
 	})
 
 	mux.HandleFunc("GET /v0.1/codex/threads/{thread_id}", func(w http.ResponseWriter, q *http.Request) {

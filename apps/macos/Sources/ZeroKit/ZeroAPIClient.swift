@@ -31,6 +31,17 @@ public actor ZeroAPIClient {
         return try Self.decode(JSONValue.self, from: data)
     }
 
+    public func route(text: String, origin: String, projectID: String?) async throws -> RouteDecisionDTO {
+        let payload = RoutingPayload(text: text, origin: origin, projectID: projectID)
+        let encoded = try JSONEncoder().encode(payload)
+        let data = try await UnixHTTP.callData(socketPath: socketPath, path: "routing/decision", body: encoded)
+        return try Self.decode(RouteDecisionDTO.self, from: data)
+    }
+
+    public func codexOperation(id: UUID) async throws -> CodexOperationDTO {
+        try await request(CodexOperationDTO.self, path: "codex/operations/\(id.uuidString)", timeout: 3)
+    }
+
     private func request<T: Decodable>(_ type: T.Type, path: String, timeout: Int) async throws -> T {
         let data = try await UnixHTTP.callData(socketPath: socketPath, path: path, receiveTimeoutSeconds: timeout)
         return try Self.decode(type, from: data)
@@ -40,5 +51,12 @@ public actor ZeroAPIClient {
         let id: String
         let op: String
         let body: [String: JSONValue]
+    }
+
+    private struct RoutingPayload: Encodable {
+        let text: String
+        let origin: String
+        let projectID: String?
+        enum CodingKeys: String, CodingKey { case text, origin, projectID = "project_id" }
     }
 }

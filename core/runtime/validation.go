@@ -15,7 +15,12 @@ func validatePersonalFields(op string, body map[string]json.RawMessage) error {
 		"integration.observed": "id enabled status project_id observed_at data message",
 		"policies.apply":       "id", "policies.disable": "id", "policies.review": "id review",
 		"notifications.claim": "id", "notifications.result": "id state", "intent.run": "text",
-		"session.end": "expected_revision",
+		"session.end":            "expected_revision",
+		"codex.thread.start":     "project_id workload thread_id",
+		"codex.turn.start":       "thread_id prompt workload project_id confirmed origin",
+		"codex.turn.steer":       "thread_id turn_id prompt",
+		"codex.turn.interrupt":   "thread_id turn_id",
+		"codex.approval.respond": "approval_id decision",
 	}[op]
 	if !known {
 		return nil

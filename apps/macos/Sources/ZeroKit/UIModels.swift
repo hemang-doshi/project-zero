@@ -102,9 +102,72 @@ public struct ApprovalSummary: Codable, Identifiable, Sendable {
 public struct CodexUIState: Codable, Sendable {
     public let authentication: String
     public let apiKey: Bool
-    public let models: [JSONValue]
-    public let threads: [JSONValue]
-    enum CodingKeys: String, CodingKey { case authentication, apiKey = "api_key", models, threads }
+    public let models: [CodexModelSummary]
+    public let threads: [CodexThreadSummary]
+    public let error: String?
+    enum CodingKeys: String, CodingKey { case authentication, apiKey = "api_key", models, threads, error }
+}
+
+public struct CodexReasoningOption: Codable, Sendable {
+    public let reasoningEffort: String
+}
+
+public struct CodexModelSummary: Codable, Identifiable, Sendable {
+    public let id: String
+    public let model: String
+    public let displayName: String
+    public let hidden: Bool
+    public let defaultReasoningEffort: String
+    public let supportedReasoningEfforts: [CodexReasoningOption]
+}
+
+public struct CodexThreadStatus: Codable, Sendable {
+    public let type: String
+    public let activeFlags: [String]?
+}
+
+public struct CodexThreadSummary: Codable, Identifiable, Sendable {
+    public let id: String
+    public let name: String?
+    public let preview: String
+    public let cwd: String
+    public let model: String?
+    public let reasoningEffort: String?
+    public let status: CodexThreadStatus
+    public let createdAt: Int64
+    public let updatedAt: Int64
+    public let projectID: String?
+    public let inbox: Bool
+    public let readOnly: Bool
+    enum CodingKeys: String, CodingKey {
+        case id, name, preview, cwd, model, reasoningEffort, status, createdAt, updatedAt, inbox
+        case projectID = "project_id"
+        case readOnly = "read_only"
+    }
+}
+
+public struct RouteDecisionDTO: Codable, Sendable {
+    public let route: String
+    public let model: String
+    public let reasoning: String
+    public let projectID: String?
+    public let operation: String?
+    public let taskPrompt: String?
+    public let requiresConfirmation: Bool
+    enum CodingKeys: String, CodingKey {
+        case route, model, reasoning, operation
+        case projectID = "project_id"
+        case taskPrompt = "task_prompt"
+        case requiresConfirmation = "requires_confirmation"
+    }
+}
+
+public struct CodexOperationDTO: Codable, Sendable {
+    public let id: String
+    public let operation: String
+    public let status: String
+    public let result: JSONValue?
+    public let error: String?
 }
 
 public struct UISnapshot: Codable, Sendable {
