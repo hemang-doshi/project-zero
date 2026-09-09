@@ -1,6 +1,6 @@
 # Project Zero — full project handoff
 
-Updated: **2026-09-09 18:25 IST**. Start with [AGENTS.md](AGENTS.md) and [snapshot.md](snapshot.md). This document supplies durable context; the snapshot supplies the newest checkout/installation/test state. Every agent must maintain both.
+Updated: **2026-09-09 19:05 IST**. Start with [AGENTS.md](AGENTS.md) and [snapshot.md](snapshot.md). This document supplies durable context; the snapshot supplies the newest checkout/installation/test state. Every agent must maintain both.
 
 ## 1. Current user direction and project purpose
 
@@ -42,7 +42,8 @@ Canonical product specification: [PROJECT_ZERO_SPEC.md](PROJECT_ZERO_SPEC.md), n
 | Policy and effects | `core/runtime/actions.go`, `dispatch.go`. Permission states DENIED, ASK, SESSION_ALLOWED, ALWAYS_ALLOWED; deny precedence, exact-action approval, deadlines, desired display restoration and transactional outbox. Never blindly repeat an uncertain non-idempotent effect. |
 | Projects / focus / context | `core/runtime` personal/session/context code. Stable project registration and aliases, explicit end/switch, accumulated elapsed time, provenance/freshness and explicit override precedence. RUNNING time includes runtime downtime; PAUSED time freezes. Projection rebuild must not dispatch physical effects. |
 | Integrations | `integrations/git`, runtime integration/workers code, native helpers. Fixed Git arguments/timeouts on registered paths only, no fetch/scripts/file mutation. Integration work stays outside serialized transactions. Spotify nominally polls every 2 s while enabled/running; Git every 15 s during focus. |
-| Native UI | `apps/macos`: the v0.3 plan replaces `ZeroMenu` with `ZeroApp`, a normal SwiftUI window plus compact `MenuBarExtra`, while preserving bundle and LaunchAgent identities. `ZeroKit` owns typed DTO/transport; helpers remain separately scoped. The approved three-pane design and H:MM:SS timer are canonical. |
+| Native UI | `apps/macos`: `ZeroApp` is a normal three-pane SwiftUI window plus compact `MenuBarExtra`, preserving bundle and LaunchAgent identities. `ZeroKit` owns typed DTO/transport; helpers remain separately scoped. The approved project-first design, change long-poll, persistent command identity, desk uncertainty and H:MM:SS timer are implemented in the current checkpoint. |
+| Codex bridge | `integrations/codex`, `core/api/codex_routes.go`: supervised pinned `0.153.4` App Server over bounded newline-delimited JSON-RPC, ChatGPT-only auth, exact model validation, paginated metadata/turn/item reads, exact-path project grouping and external-active read-only policy. The generated v2 contract and digest are checked in. Mutating turns, approvals and routing remain the next checkpoint. |
 | ESP32 | `nodes/esp32-desk/main`: protocol parser, rendering, provisioning, keys, debounced BOOT, Wi-Fi/WebSocket lifecycle. |
 | Schemas / generators | `proto/schemas`, `proto/fixtures`; `tools/schema-gen.py`, `tools/release-gen.py`. Display fixtures run in Go and C. Do not manually diverge generated metadata. |
 | Install / recovery | `tools/build-macos.py`, `install-release.py`, `setup-signing.py`; `docs/runbooks/`. |
@@ -107,14 +108,14 @@ This implicates panel/cover/controller-level response rather than the text/wavef
 
 [The earlier bounded Codex investigation](docs/evidence/2026-09-09-v02-codex-boundary.md) correctly found no supported way for Zero to attach to and observe a desktop-owned Codex turn at that time. The installation/interface has now materially changed. The pinned standalone CLI remains `~/Library/Application Support/ProjectZero/toolchains/codex-0.153.4/codex`, `/opt/homebrew/bin/codex` points there, and `codex login status` reports `Logged in using ChatGPT`. This binary exposes `codex app-server` over stdio, Unix socket or WebSocket. A bounded stdio probe initialized successfully and `model/list` returned the models available to this account. This supports building a Project Zero-owned Codex frontend without reading credentials or depending on a private desktop database/socket; it does not retroactively make desktop-observation claims true.
 
-Live advertised routes on 2026-09-09 were:
+Live advertised routes on 2026-09-09 were confirmed again through the implemented bridge against an isolated development daemon:
 
 - `gpt-5.6-luna`: low, medium, high, xhigh and max; default medium; text/image input.
 - `gpt-5.6-sol`: low, medium, high, xhigh, max and ultra; default low; text/image input.
 - `gpt-5.6-terra`: balanced coding route; low through ultra; default medium.
 - `gpt-6-astra`: low through ultra; no model named GPT-6 Luna was advertised.
 
-The intended first routing policy is deterministic local parsing for known Zero commands; GPT-5.6 Luna medium for general text, locally transcribed voice and ambiguous intent interpretation; and GPT-5.6 Sol medium for explicit coding work. The app-server's advertised models do not accept audio directly, so voice requires a separate transcription layer. Using an OpenAI Realtime/audio API would be a separate API-auth/billing path; a local Apple speech path can keep the Codex ChatGPT login as the only model authentication. Before enabling model parsing, prove bounded context, structured output, approval behavior, cancellation and that the non-coding route cannot acquire repository/shell tools. The current Zero runtime still has model parsing disabled.
+The intended first routing policy is deterministic local parsing for known Zero commands; GPT-5.6 Luna medium for general text, locally transcribed voice and ambiguous intent interpretation; and GPT-5.6 Sol medium for explicit coding work. The app-server's advertised models do not accept audio directly, so voice requires a separate transcription layer. Using an OpenAI Realtime/audio API would be a separate API-auth/billing path; a local transcription path keeps the Codex ChatGPT login as the only model authentication. The read-only bridge now rejects non-ChatGPT accounts and missing exact models, with no fallback, and successfully lists tasks without reading Codex storage directly. Before enabling model parsing, prove bounded context, structured output, approval behavior, cancellation and that the non-coding route cannot acquire repository/shell tools. The current Zero runtime still has model parsing disabled and has made no Codex turn/model call.
 
 Passed evidence includes durable runtime/simulator work, automated migration/policy/session tests, native transport tests, real Spotify metadata/artwork, previous BOOT confirmation and user-confirmed manual setup notification. The notification says “Zero setup check”; it is **not** proof that an actual 45-minute automation fired correctly.
 
@@ -153,7 +154,7 @@ Authorized release workflow: build/sign with `python3 tools/build-macos.py`; pre
 
 1. Read these three root documents and the current user request. Check `git status`, installed versions and health without changing session state.
 2. Build-7 is preserved in `486c465` with an explicit non-acceptance commit. Use the `codex/v03-native-app` worktree and do not sweep the primary checkout’s unrelated untracked files into this branch.
-3. Execute the approved v0.3 plan checkpoint by checkpoint with tests before implementation and isolated development data. The next code boundary is the `ZeroApp` scene and live change reducer; physical delivery acceptance remains deferred until the package gate. Treat failed captures and unsupported Codex isolation as blockers even when software tests pass.
+3. Execute the approved v0.3 plan checkpoint by checkpoint with tests before implementation and isolated development data. The native shell and read-only Codex bridge are the current tested dirty checkpoint; next implement idempotent Codex operations and routing, while keeping Luna fail-closed pending isolation. Physical delivery acceptance remains deferred until the package gate. Treat failed captures and unsupported Codex isolation as blockers even when software tests pass.
 4. Update snapshot with exact outcomes/current dirty work, and reconcile this handoff before ending. Keep logs and long incident details in evidence files; never turn AGENTS.md into a running diary.
 
 The AGENTS.md base is the community `multica-ai/andrej-karpathy-skills` guidance at commit `2c606141936f1eeef17fa3043a72095b4765b9c2`, adapted to agent-neutral naming. Upstream README declares MIT and explicitly invites copying/customization; no claim is made that Karpathy authored that repository.

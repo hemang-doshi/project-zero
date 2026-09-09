@@ -25,20 +25,20 @@ public actor ZeroAPIClient {
     }
 
     public func command(id: UUID, operation: String, body: [String: JSONValue] = [:]) async throws -> JSONValue {
-        let payload: [String: Any] = ["id": id.uuidString, "op": operation, "body": try Self.foundationObject(body)]
-        let value = try await UnixHTTP.call(socketPath: socketPath, path: "commands", body: payload)
-        let data = try JSONSerialization.data(withJSONObject: value)
+        let payload = CommandPayload(id: id.uuidString, op: operation, body: body)
+        let encoded = try JSONEncoder().encode(payload)
+        let data = try await UnixHTTP.callData(socketPath: socketPath, path: "commands", body: encoded)
         return try Self.decode(JSONValue.self, from: data)
     }
 
     private func request<T: Decodable>(_ type: T.Type, path: String, timeout: Int) async throws -> T {
-        let value = try await UnixHTTP.call(socketPath: socketPath, path: path, receiveTimeoutSeconds: timeout)
-        let data = try JSONSerialization.data(withJSONObject: value)
+        let data = try await UnixHTTP.callData(socketPath: socketPath, path: path, receiveTimeoutSeconds: timeout)
         return try Self.decode(type, from: data)
     }
 
-    private nonisolated static func foundationObject(_ object: [String: JSONValue]) throws -> Any {
-        let data = try JSONEncoder().encode(object)
-        return try JSONSerialization.jsonObject(with: data)
+    private struct CommandPayload: Encodable {
+        let id: String
+        let op: String
+        let body: [String: JSONValue]
     }
 }

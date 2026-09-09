@@ -1,0 +1,75 @@
+import Foundation
+
+public enum FocusDurationFormatter {
+    public static func string(milliseconds: Int64) -> String {
+        let seconds = max(0, milliseconds / 1_000)
+        return String(format: "%d:%02d:%02d", seconds / 3_600, (seconds / 60) % 60, seconds % 60)
+    }
+}
+
+public struct SidebarItem: Equatable, Identifiable, Sendable {
+    public let id: String
+    public let title: String
+    public let subtitle: String?
+    public let badge: Int?
+}
+
+public struct SidebarGroup: Equatable, Identifiable, Sendable {
+    public var id: String { title }
+    public let title: String
+    public let items: [SidebarItem]
+}
+
+public enum SidebarGrouper {
+    public static func groups(projects: [ProjectSummary], attentionCount: Int) -> [SidebarGroup] {
+        let personal = SidebarGroup(title: "PERSONAL", items: [
+            SidebarItem(id: "inbox", title: "Inbox", subtitle: "General conversation", badge: nil),
+            SidebarItem(id: "attention", title: "Needs attention", subtitle: nil, badge: attentionCount > 0 ? attentionCount : nil)
+        ])
+        let projectItems = projects.filter { !$0.removed }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }.map {
+            SidebarItem(id: $0.id, title: $0.name, subtitle: $0.path, badge: nil)
+        }
+        let library = SidebarGroup(title: "LIBRARY", items: [
+            SidebarItem(id: "skills", title: "Skills", subtitle: "Evidence-led improvements", badge: nil),
+            SidebarItem(id: "activity", title: "Activity", subtitle: nil, badge: nil)
+        ])
+        return [personal, SidebarGroup(title: "PROJECTS", items: projectItems), library]
+    }
+}
+
+public enum UIStateReducer {
+    public struct State: Equatable, Sendable {
+        public var cursor: UInt64 = 0
+        public var deliveryState: String?
+        public init() {}
+    }
+
+    @discardableResult public static func reduce(_ change: UIChange, into state: inout State) -> Bool {
+        state.cursor = change.cursor
+        if change.type == .deliveryChanged, case .object(let object) = change.data, case .string(let deliveryState)? = object["state"] {
+            state.deliveryState = deliveryState
+            return false
+        }
+        return true
+    }
+}
+
+public enum MenuAction: CaseIterable, Equatable, Sendable {
+    case toggleFocus, openApp, settings, quitInterface
+}
+
+public enum AppLifecyclePolicy {
+    public static let terminatesWhenLastWindowClosed = false
+    public static let quitTerminatesDaemon = false
+}
+
+public enum DeliveryPresentation {
+    public static func message(state: String, ageMilliseconds: Int64) -> String {
+        if state == "acknowledged" { return "Desk acknowledged" }
+        if state == "failed" { return "Desk delivery failed" }
+        if (state == "queued" || state == "connected" || state == "retrying") && ageMilliseconds >= 1_000 {
+            return "Saved · waiting for desk"
+        }
+        return "Saved"
+    }
+}

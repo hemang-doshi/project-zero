@@ -7,15 +7,17 @@ import (
 	"projectzero.local/zero/core/release"
 	"projectzero.local/zero/core/runtime"
 	"projectzero.local/zero/core/updates"
+	codexbridge "projectzero.local/zero/integrations/codex"
 	"strconv"
 	"time"
 )
 
 type UICodexState struct {
-	Authentication string `json:"authentication"`
-	APIKey         bool   `json:"api_key"`
-	Models         []any  `json:"models"`
-	Threads        []any  `json:"threads"`
+	Authentication string               `json:"authentication"`
+	APIKey         bool                 `json:"api_key"`
+	Models         []codexbridge.Model  `json:"models"`
+	Threads        []CodexThreadSummary `json:"threads"`
+	Error          string               `json:"error,omitempty"`
 }
 
 type UISnapshot struct {
@@ -30,7 +32,7 @@ type UISnapshot struct {
 	SkillSuggestions []any             `json:"skill_suggestions"`
 }
 
-func registerUIRoutes(mux *http.ServeMux, r *runtime.Runtime, hub *updates.Hub, reply func(http.ResponseWriter, any), fail func(http.ResponseWriter, error)) {
+func registerUIRoutes(mux *http.ServeMux, r *runtime.Runtime, hub *updates.Hub, codex CodexProvider, reply func(http.ResponseWriter, any), fail func(http.ResponseWriter, error)) {
 	mux.HandleFunc("GET /v0.1/ui/snapshot", func(w http.ResponseWriter, q *http.Request) {
 		focus, err := r.Session(q.Context())
 		if err != nil {
@@ -57,7 +59,23 @@ func registerUIRoutes(mux *http.ServeMux, r *runtime.Runtime, hub *updates.Hub, 
 			fail(w, err)
 			return
 		}
-		reply(w, UISnapshot{Cursor: hub.Current(), Release: release.Current(), Focus: focus, Projects: projects, Nodes: nodes, Deliveries: deliveries, PendingApprovals: approvals, Codex: UICodexState{Authentication: "unavailable", APIKey: false, Models: []any{}, Threads: []any{}}, SkillSuggestions: []any{}})
+		codexState := UICodexState{Authentication: "unavailable", APIKey: false, Models: []codexbridge.Model{}, Threads: []CodexThreadSummary{}}
+		if codex != nil {
+			state := codex.Snapshot()
+			codexState.Authentication = state.Status.Authentication
+			codexState.APIKey = state.Status.APIKey
+			codexState.Models = state.Status.Models
+			codexState.Error = state.Error
+			if state.Running {
+				page, listErr := codex.ListThreads(q.Context(), false, "")
+				if listErr != nil {
+					codexState.Error = listErr.Error()
+				} else {
+					codexState.Threads = groupCodexThreads(page.Data, projects, codex)
+				}
+			}
+		}
+		reply(w, UISnapshot{Cursor: hub.Current(), Release: release.Current(), Focus: focus, Projects: projects, Nodes: nodes, Deliveries: deliveries, PendingApprovals: approvals, Codex: codexState, SkillSuggestions: []any{}})
 	})
 	mux.HandleFunc("GET /v0.1/ui/changes", func(w http.ResponseWriter, q *http.Request) {
 		after, err := strconv.ParseUint(q.URL.Query().Get("after"), 10, 64)

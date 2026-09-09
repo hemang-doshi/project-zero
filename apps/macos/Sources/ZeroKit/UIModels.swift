@@ -59,7 +59,8 @@ public struct NodeSummary: Codable, Identifiable, Sendable {
     public let revoked: Int?
     public let capabilities: JSONValue?
     public let lastSeen: String?
-    enum CodingKeys: String, CodingKey { case id, revoked, capabilities, lastSeen = "last_seen" }
+    public let status: String
+    enum CodingKeys: String, CodingKey { case id, revoked, capabilities, lastSeen = "last_seen", status }
 }
 
 public struct DeliveryTraceDTO: Codable, Sendable {

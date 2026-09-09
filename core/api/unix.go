@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -28,6 +29,10 @@ type pairing struct {
 }
 
 func ServeUnix(ctx context.Context, r *runtime.Runtime, path string, ca *identity.Authority) (*http.Server, error) {
+	return ServeUnixWithCodex(ctx, r, path, ca, nil)
+}
+
+func ServeUnixWithCodex(ctx context.Context, r *runtime.Runtime, path string, ca *identity.Authority, codex CodexProvider) (*http.Server, error) {
 	if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
 		return nil, e
 	}
@@ -56,16 +61,29 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, path string, ca *identit
 	mux := http.NewServeMux()
 	hub := updates.New(1024)
 	r.SetChangePublisher(hub)
+	if codex != nil {
+		codex.SetChangePublisher(func(kind string, value any) { hub.Publish(kind, value) })
+	}
 	reply := func(w http.ResponseWriter, v any) {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(v)
+		var body bytes.Buffer
+		if err := json.NewEncoder(&body).Encode(v); err != nil {
+			http.Error(w, "response encoding failed", http.StatusInternalServerError)
+			return
+		}
+		if body.Len() > 2<<20 {
+			http.Error(w, "response exceeds 2 MiB", http.StatusRequestEntityTooLarge)
+			return
+		}
+		_, _ = w.Write(body.Bytes())
 	}
 	fail := func(w http.ResponseWriter, e error) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(400)
 		json.NewEncoder(w).Encode(map[string]string{"error": e.Error()})
 	}
-	registerUIRoutes(mux, r, hub, reply, fail)
+	registerUIRoutes(mux, r, hub, codex, reply, fail)
+	registerCodexRoutes(mux, r, codex, reply, fail)
 	mux.HandleFunc("GET /v0.1/policies/report", func(w http.ResponseWriter, q *http.Request) {
 		v, e := r.DailyReport(q.Context())
 		if e != nil {
