@@ -1,6 +1,6 @@
 # Project Zero — full project handoff
 
-Updated: **2026-09-09 21:55 IST**. Start with [AGENTS.md](AGENTS.md) and
+Updated: **2026-09-10 00:17 IST**. Start with [AGENTS.md](AGENTS.md) and
 [snapshot.md](snapshot.md). This document records durable architecture,
 boundaries, evidence and recovery context; the snapshot records the newest
 checkout/process/test state.
@@ -99,16 +99,21 @@ regenerating the status item. The cause was a one-second `TimelineView` embedded
 directly in the `MenuBarExtra` label, not a local LLM or FluidAudio model. No
 Project Zero voice-model directory existed and the ASR model was never loaded.
 
-The label is now event-driven; elapsed timers inside the opened menu/window use a
-stable reference-date schedule. `tools/test-macos-memory.py` is a pre-install
-guard. The final signed bundle ran 120 seconds with a 144.6 MiB peak under a
-256 MiB ceiling. Full measurements are in
+The label and opened compact menu are now event-driven; the main-window elapsed
+timer uses a stable reference-date schedule. Two subsequent crashes were also
+diagnosed rather than attributed to memory: a Swift 6 actor-isolation trap in the
+Core Audio tap and SwiftUI menu-host recursion. The tap now owns realtime state
+outside MainActor and the menu contains no live `TimelineView`.
+`tools/test-macos-memory.py` is a pre-install guard. The current signed bundle ran
+120 seconds with a 140.8 MiB peak under a 256 MiB ceiling, and an installed full
+quit/relaunch settled at 121.8 MiB without a new crash. Full measurements are in
 [the incident evidence](docs/evidence/2026-09-09-v03-native-memory.md).
 
 ## 5. Installation and recovery state
 
-Installed production remains v0.2 build 7 at `~/Applications/Zero.app`; data and
-socket are `~/Library/Application Support/ProjectZero/{zero.db,zero.sock}`. The
+Installed production is signed v0.3.0 build 0.3.0-1 at
+`~/Applications/Zero.app`; data and socket are
+`~/Library/Application Support/ProjectZero/{zero.db,zero.sock}`. The
 LaunchAgents are `dev.projectzero.zerod` and `dev.projectzero.menu`. The v0.3 app
 preserves bundle identifier/LaunchAgent continuity while renaming the executable
 to `ZeroApp` and setting `LSUIElement=false`.
@@ -117,14 +122,18 @@ The persistent signing identity is **Project Zero Local Release**. Runtime
 authority lives under Keychain service `project-zero.runtime-authority`. Never
 print/export/regenerate it to suppress prompts or copy it into SQLite/logs.
 Installation preflights authority, stages a signed bundle, captures a consistent
-SQLite/WAL backup and restores on failed health. v0.3 installer tests and dry-run
-cover old `ZeroMenu` termination and v0.2 rollback compatibility, but production
-upgrade, permission continuity and full installed rollback remain unaccepted.
+SQLite/WAL backup and restores on failed health. The production upgrade passed
+health and preserved history, grants, paired keys and Keychain identity. Its
+rollback snapshot is
+`~/Library/Application Support/ProjectZero/recovery/1788979394527114000`.
+Installer tests and dry-run cover old `ZeroMenu` termination and v0.2 rollback
+compatibility; a full installed rollback rehearsal remains unaccepted.
 
 Development and production intentionally share `dev.projectzero.menu`. Process
 cleanup and diagnostics must select the exact executable path, not only the
-bundle identifier. A stable-memory development app left after isolated acceptance
-was found and terminated; the final process check contained production only.
+bundle identifier. The final process check contains exactly one production
+`zerod` and one installed `ZeroApp`; the app is open at the functional approval
+gate.
 
 Read [v0.3 installation](docs/runbooks/v03-installation.md),
 [v0.3 development](docs/runbooks/v03-development.md),
@@ -135,16 +144,26 @@ Read [v0.3 installation](docs/runbooks/v03-installation.md),
 
 Desk hardware is a classic ESP32-D0WD-V3 rev 3.1 with 4 MB flash and a 128x160
 ST7735-compatible portrait display. BOOT is GPIO0; reset/EN is never an input.
-Last known USB path was `/dev/cu.usbserial-1410`; re-enumerate rather than guessing.
+Current USB path is `/dev/cu.usbserial-1420`; always re-enumerate rather than guessing.
 Times Gate at `/Users/hemangdoshi/Developer/times-gate` is read-only reference.
 
 The old build-7 physical capture hit `ZERO COMMAND QUEUE OVERFLOW` after 340 audio
-frames / 313 accepted and did not recover. v0.3 fixes the host burst/window and
-firmware lifecycle path in code and tests, but it has not been flashed or accepted
-on the physical desk. Required gates are 50 alternating pause/resume commands with
-zero loss/duplicates, p95 commit-to-render-result <=1 second and max <=2 seconds,
-plus authenticated Wi-Fi interruption with explicit queued/offline state and
-restoration <=10 seconds.
+frames / 313 accepted and did not recover. The installed v0.3 firmware uses one
+in-flight control, an eight-pointer actual-size queue, control-before-audio
+draining, reliable result retry/ack, explicit socket teardown, serialized Wi-Fi
+association, no Wi-Fi power save and discovered IPv4 transport with `zero.local`
+certificate validation. Only the app partition at `0x10000` was flashed; NVS and
+provisioning were preserved.
+
+On the exact flashed build, a five-second daemon outage recovered 3.986 seconds
+after daemon bootstrap; the same run cold-booted to authenticated online in 9.523
+seconds. A serial-correlated 50-command run acknowledged 50/50 with no failures,
+duplicates or queue overflows, all attempt 1: render p95 276.7 ms/max 383.4 ms and
+result p95 506.3 ms/max 1,644.5 ms. Earlier failed diagnostic runs remain useful
+evidence: forced Wi-Fi reassociation took 53 seconds and was rejected; socket-only
+recovery is the accepted design. Periodic transient network failures can still be
+visible as queued/retrying state, but the final acceptance run met the explicit
+latency and recovery gates.
 
 The display’s dark horizontal band persisted on stationary gray with drawing
 paused and did not disappear after reference initialization. That implicates
@@ -158,24 +177,24 @@ with DTR/RTS disabled, so account for the interruption in future evidence.
 
 ## 7. Verification status and next safe step
 
-Fresh final software evidence is in
+Fresh evidence is in
 [v0.3 acceptance](docs/evidence/2026-09-09-v03-acceptance.md): Go race/Python,
-19 Swift tests plus live owner-socket test, firmware host/ESP-IDF build, generated
-release/schema checks, actual renderer tests, installer tests, signed bundle,
-strict code-sign, installer dry-run, live online UI, isolated doctor and the
-120-second memory guard all passed. Production was not mutated and no firmware was
-flashed.
+25 Swift tests, firmware host/ESP-IDF build, generated release/schema checks,
+renderer and installer tests, signed bundle, strict code-sign, dry-run, installed
+upgrade, native UI inspection, full quit/relaunch, local voice persistence/live
+capture, physical reconnect/latency and the 120-second memory guard all passed in
+their stated scope.
 
-The remaining gates are deliberately physical/security/manual: Luna isolation,
-local voice model/PCM accuracy and microphone/permission/hotkey behavior, desk
-latency/reconnect, and signed installed upgrade/permission/rollback rehearsal.
-Luna must remain unavailable and production v0.2 build 7 must remain installed
-until those relevant gates pass or the user explicitly narrows the release gate.
+The user asked to stop after this functional fixing pass. Leave the installed app
+open and wait for approval before beginning visual redesign. Luna isolation,
+bundled PCM accuracy, permission-denial/hotkey-conflict matrix and a full installed
+rollback rehearsal remain acceptance work. Luna stays fail-closed until isolation
+is proven.
 
 For a takeover: inspect git status, source/installed versions and processes; use
 only the `codex/v03-native-app` worktree; preserve the primary checkout’s unrelated
 files; run development with an explicit temporary `--data` path; and update this
 handoff plus snapshot before ending.
 
-The final implementation checkpoint is `c3b10bb`; the following documentation
-reconciliation commit only refreshes the operational handoff after that commit.
+The functional repair checkpoint is `c86a1ce`; the following documentation
+reconciliation commit refreshes the operational handoff after that commit.

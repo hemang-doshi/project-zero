@@ -1,109 +1,109 @@
 # Current working snapshot
 
-Updated: **2026-09-09 21:55 IST**. Read [handoff.md](handoff.md) for durable
+Updated: **2026-09-10 00:17 IST**. Read [handoff.md](handoff.md) for durable
 architecture and recovery context. Every agent must refresh both files after
 substantive work.
 
 ## Current direction
 
-The user approved implementation of Project Zero v0.3 and then elevated a native
-app memory blow-up to P0. The P0 is fixed and has fresh guarded evidence. Finish
-the branch without installing production. Leave the physical display-band
-investigation untouched.
+Project Zero v0.3 is installed for the user's functional approval gate. Do not
+begin the later visual-design pass until the user approves this fixing pass.
+Leave the physical display-band investigation untouched.
 
-The native macOS app is the primary cockpit; the menu is only a compact status,
-approval and quick-control companion. Known Zero commands remain deterministic.
-Luna is exact `gpt-5.6-luna` medium and stays disabled until adversarial isolation
-is proven. Sol is exact `gpt-5.6-sol` medium for explicitly authorized registered
-repository work. Codex authentication must be ChatGPT-backed; no API key,
-pay-as-you-go route, silent fallback or automatic model call is allowed.
+The native app is the primary cockpit; the menu is a compact companion. Known
+Zero commands remain deterministic. Luna intent understanding stays exact
+`gpt-5.6-luna` medium and fail-closed until its isolation gate is proven.
+Conversation and execution model/effort are user-selectable from the exact live
+Codex model advertisement, without fallback. Codex authentication is
+ChatGPT-backed only; no API key or pay-as-you-go route is present.
 
 ## Checkout and installed state
 
 - Primary checkout: `/Users/hemangdoshi/Developer/project-zero`, branch
-  `build/v0.2`. Build-7 transport work is preserved at `486c465` without an
-  acceptance claim.
-- Active implementation worktree:
+  `build/v0.2`; preserved build-7 work is at `486c465`.
+- Active worktree:
   `/Users/hemangdoshi/Developer/project-zero/.worktrees/codex-v03-native-app`,
-  branch `codex/v03-native-app`. The final implementation checkpoint is committed
-  at `c3b10bb`; this snapshot/handoff reconciliation follows it.
-- Source/build under test: product `0.3.0`, build `0.3.0-1`; protocol `0.1`,
-  render schemas `0.1`/`0.2`, database level `2`.
-- Installed production remains `0.2.0-7`. Read-only verification at 21:42 IST
-  found only the production `zerod` (~30 MiB RSS) and `ZeroMenu` (~40 MiB RSS).
-  A stray stable-memory development `ZeroApp` was found after acceptance because
-  dev and production intentionally share a bundle identifier; it was terminated
-  by exact executable path. No development process remained after the final check.
-- Production data, history, Keychain authority, grants, signing identity and
-  paired keys were not changed. No firmware was flashed.
+  branch `codex/v03-native-app`. Functional repair checkpoint: `c86a1ce`.
+- Installed production: signed `~/Applications/Zero.app`, product/build
+  `0.3.0`/`0.3.0-1`; protocol `0.1`, render schemas `0.1`/`0.2`, database level
+  `2`. Latest rollback snapshot:
+  `~/Library/Application Support/ProjectZero/recovery/1788979394527114000`.
+- One production `zerod` and one `ZeroApp` are running. The app is open on the
+  main command center. Production history, grants, database, paired keys,
+  Keychain authority and signing identity were preserved.
+- The physical ESP32-D0WD-V3 at `/dev/cu.usbserial-1420` has the matching v0.3
+  application image flashed at app offset `0x10000`. NVS/provisioning were not
+  erased. Private full-flash recovery remains under `.runtime/recovery` and must
+  never be committed or printed.
 
-## Implemented v0.3 state
+## Functional repair state
 
-- `zerod` now keeps one reliable control invocation in flight per node, drains
-  control before audio, tears down and recreates a firmware WebSocket after
-  overflow, and records correlated commit/send/render/result delivery traces.
-- The owner Unix socket exposes snapshot/change long polling with a 1,024-change
-  cursor ring, stale-cursor resync and bounded responses. The Swift client uses
-  typed DTOs, retained command UUIDs and one idempotently started update loop.
-- `ZeroApp` is a normal three-pane native window plus compact `MenuBarExtra`.
-  It has project/inbox task hierarchy, activity/inspector views, approvals,
-  H:MM:SS focus timing, explicit queued/offline delivery state, dark/light/system
-  appearance and the approved composer/voice HUD.
-- The supervised Codex 0.153.4 JSON-RPC bridge accepts ChatGPT auth only, verifies
-  exact Luna/Sol availability, lists and paginates tasks, normalizes activity,
-  preserves external-active read-only boundaries, exposes durable approvals and
-  never reads Codex databases, rollout files, sockets or tokens directly.
-- Routing is deterministic first. Explicit typed coding can start Sol; inferred
-  or voice coding remains an editable proposal. Uncertain operations are never
-  silently retried. Luna remains fail-closed pending the isolation gate.
-- FluidAudio is pinned exactly to 0.15.6. Push-to-talk captures 16 kHz PCM only in
-  memory, retains only the final transcript and auto-sends only exact reversible
-  commands. Model download is explicit and cancellable.
-- The bounded Hermes-derived skill loop includes only approved Phase-1 evidence,
-  seeded split, constraint, benchmark, 12-turn budget, immutable SHA-256 artifact,
-  scoped activation, promotion, lineage and rollback semantics. No Hermes runtime,
-  provider, SessionDB, DSPy, OpenAI SDK, monitor or automatic run is included.
-- Packaging now builds/signs `ZeroApp`, preserves identities, carries notices,
-  supports v0.2 rollback compatibility, rotates bounded logs and expands doctor
-  with Codex, billing, voice, change-channel, approval and delivery state.
+- Settings opens as a native settings window. Dark/light/system appearance,
+  fixed Luna-medium intent, all five live conversation/execution model choices,
+  supported reasoning choices, ChatGPT/no-API-key status and local voice state
+  are visible.
+- Codex App Server launches automatically from the pinned 0.153.4 toolchain and
+  currently advertises ChatGPT auth plus Astra, Sol, Terra, Luna and GPT-5.5.
+  Project Zero is expanded in the sidebar with three exact-path Codex tasks;
+  unmatched tasks remain in the collapsible Inbox. The inspector changes with
+  task/project/inbox/attention/skills/activity context.
+- The three-pane shell uses responsive `NavigationSplitView` sidebars. Window
+  close/reopen and full quit/relaunch work; the menu remains status/control only.
+- FluidAudio 0.15.6 now recognizes the correct persistent cache
+  `parakeet-unified-en-0.6b` and validates every required model asset. Startup
+  checks installation without compiling/loading the 595 MiB model; the model is
+  loaded lazily on first push-to-talk. A full installed quit/relaunch still shows
+  **Local voice model ready**.
+- The AVAudio tap no longer crosses MainActor isolation. A live 12-second
+  push-to-talk capture stopped/transcribed without a new crash and created no
+  PCM/WAV/CAF/M4A files. Two historical crash reports remain as evidence; the
+  count did not increase after the fixes.
+- The P0 72 GB fault was not a local LLM. It was a SwiftUI menu-label allocation
+  loop plus separate voice/menu crashes. The current signed 120-second isolated
+  memory guard peaked at **140.8 MiB** under the 256 MiB ceiling; installed
+  relaunch RSS was **121.8 MiB**.
+- UI node/delivery selection ignores the offline simulator and uses the newest
+  physical trace. Unchanged Spotify observations no longer supersede display
+  commands every two seconds.
+- Firmware has one in-flight control, an eight-entry actual-size control queue,
+  control-before-audio draining, explicit socket teardown/recreate, non-spamming
+  Wi-Fi association, IPv4 mDNS endpoint use with `zero.local` certificate
+  validation, no Wi-Fi power save, reliable result retry/ack and correlated
+  render/result timing.
 
-## P0 memory incident
+## Fresh verification
 
-The isolated pre-release app reproduced the screenshot symptom: it exceeded
-1,069,264 KiB RSS in about 12 seconds, with ~919.5 MiB resident `MALLOC_SMALL`
-allocations. Sampling showed SwiftUI continuously rebuilding the `MenuBarExtra`
-button because a per-second `TimelineView` lived in its label. It was not a local
-LLM or FluidAudio model: no Project Zero voice model directory existed and no ASR
-model was loaded.
+Passed on the committed repair tree and installed build:
 
-The menu label is now static/event-driven; timers inside the opened menu/window
-use a stable reference-date schedule. A fresh signed-bundle 120-second guard
-peaked at **144.6 MiB**, below its 256 MiB kill ceiling. See
-[memory evidence](docs/evidence/2026-09-09-v03-native-memory.md).
+- `make test` (Go race plus Python suite).
+- `swift test --package-path apps/macos`: 25 tests, one environment-gated live
+  test skipped in the normal suite.
+- Firmware host tests and ESP-IDF 5.5.2 build; release/schema checks; renderer
+  tests; installer tests.
+- Signed bundle build, strict code-sign verification, upgrade dry-run and signed
+  production upgrade with rollback snapshot.
+- Installed doctor: audit/runtime healthy, ChatGPT, no API key, five models,
+  FluidAudio 0.15.6 installed, physical node online, no Codex approvals.
+- Native accessibility/UI inspection: Settings, model list, project tasks,
+  contextual inspector, responsive shell, desk online/acknowledged.
+- Full installed quit/relaunch: no new crash, voice model persisted, Codex and
+  desk returned online.
+- Physical socket recovery: after a deliberate five-second daemon outage, the
+  node re-authenticated **3.986 s** after daemon restart. The measured cold boot
+  in the same run authenticated at **9.523 s**.
+- Exact final-firmware 50-command run: 50/50 acknowledged, zero failures or
+  duplicates, all attempt 1; commit-to-render p95 **276.7 ms**, max **383.4 ms**;
+  commit-to-result p95 **506.3 ms**, max **1,644.5 ms**; zero queue overflows.
 
-## Fresh verification and remaining gates
+## Remaining gates
 
-Passed on the final dirty tree: `make test`; 19 Swift tests with the live socket
-test skipped in the normal run and then passed separately against an isolated
-daemon; firmware host tests and ESP-IDF 5.5.2 build; release/schema generation
-checks; actual-renderer layout tests; installer tests; signed bundle build and
-strict code-sign verification; upgrade dry-run; live native online render; and
-the 120-second memory guard. Isolated doctor reported audit VALID, ChatGPT auth,
-no API key/pay-as-you-go, exact Luna/Sol, change cursor health, no pending Codex
-approvals and FluidAudio models missing. Temporary acceptance data was moved to
-Trash after all development processes exited.
+- User functional approval of this installed fixing pass; do not start visual
+  redesign before it.
+- Luna repository/forbidden-sentinel isolation remains unproven, so Luna routing
+  remains fail-closed even though the exact model is advertised.
+- Bundled PCM accuracy, permission-denial/hotkey-conflict manual matrix and full
+  signed rollback rehearsal remain release acceptance work. The basic physical
+  microphone/transcription and persistence path has passed.
 
-Still required before production acceptance:
-
-- Prove Luna cannot read registered repositories or forbidden sentinels; until
-  then Luna stays visibly unavailable.
-- Run bundled PCM accuracy plus physical microphone, permission, cancellation
-  and global-hotkey checks after explicit local model acquisition.
-- Flash an accepted build and run 50 alternating pause/resume commands with zero
-  loss/duplicates, p95 commit-to-render-result <=1 s and max <=2 s.
-- Run authenticated Wi-Fi interruption/reconnect with restoration <=10 s.
-- Rehearse signed installation, installed-component checks, Keychain permission
-  continuity and rollback before any production cutover.
-
-Do not present host/simulator tests as physical desk acceptance. Do not install or
-flash without a new explicit production step.
+Do not claim the deferred design phase or Luna isolation complete. Do not erase
+production history or device provisioning to simplify any follow-up.
