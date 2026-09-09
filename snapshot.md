@@ -1,13 +1,16 @@
 # Current working snapshot
 
-Updated: **2026-09-10 00:17 IST**. Read [handoff.md](handoff.md) for durable
+Updated: **2026-09-10 01:41 IST**. Read [handoff.md](handoff.md) for durable
 architecture and recovery context. Every agent must refresh both files after
 substantive work.
 
 ## Current direction
 
-Project Zero v0.3 is installed for the user's functional approval gate. Do not
-begin the later visual-design pass until the user approves this fixing pass.
+Project Zero v0.3 is in a functional fixing pass. The newest signed app/daemon
+patch is built but not installed: macOS Keychain access requires the user to
+enter the login-keychain password and choose **Always Allow**. All attempted
+upgrades stopped in preflight before production mutation. Do not begin the later
+visual-design pass until the user approves this fixing pass.
 Leave the physical display-band investigation untouched.
 
 The native app is the primary cockpit; the menu is a compact companion. Known
@@ -23,11 +26,13 @@ ChatGPT-backed only; no API key or pay-as-you-go route is present.
   `build/v0.2`; preserved build-7 work is at `486c465`.
 - Active worktree:
   `/Users/hemangdoshi/Developer/project-zero/.worktrees/codex-v03-native-app`,
-  branch `codex/v03-native-app`. Functional repair checkpoint: `c86a1ce`.
+  branch `codex/v03-native-app`. Current functional repair checkpoint:
+  `0c3e79e`.
 - Installed production: signed `~/Applications/Zero.app`, product/build
   `0.3.0`/`0.3.0-1`; protocol `0.1`, render schemas `0.1`/`0.2`, database level
-  `2`. Latest rollback snapshot:
-  `~/Library/Application Support/ProjectZero/recovery/1788979394527114000`.
+  `2`. The installed bundle is still the preceding v0.3 functional build, not
+  the newest dirty patch. Latest rollback snapshot:
+  `~/Library/Application Support/ProjectZero/recovery/1788980384385453000`.
 - One production `zerod` and one `ZeroApp` are running. The app is open on the
   main command center. Production history, grants, database, paired keys,
   Keychain authority and signing identity were preserved.
@@ -44,9 +49,11 @@ ChatGPT-backed only; no API key or pay-as-you-go route is present.
   are visible.
 - Codex App Server launches automatically from the pinned 0.153.4 toolchain and
   currently advertises ChatGPT auth plus Astra, Sol, Terra, Luna and GPT-5.5.
-  Project Zero is expanded in the sidebar with three exact-path Codex tasks;
-  unmatched tasks remain in the collapsible Inbox. The inspector changes with
-  task/project/inbox/attention/skills/activity context.
+  The dirty patch removes synchronous task enumeration from `/ui/snapshot`,
+  loads tasks independently with a 15-second bound, refreshes them on thread and
+  turn changes/resync, and queries every registered project before the bounded
+  Inbox list. A sampled Project Zero task returned 48 activities in 0.24 seconds.
+  App Server `notLoaded` is now presented as **Idle**, not as a load failure.
 - The three-pane shell uses responsive `NavigationSplitView` sidebars. Window
   close/reopen and full quit/relaunch work; the menu remains status/control only.
 - FluidAudio 0.15.6 now recognizes the correct persistent cache
@@ -65,39 +72,42 @@ ChatGPT-backed only; no API key or pay-as-you-go route is present.
 - UI node/delivery selection ignores the offline simulator and uses the newest
   physical trace. Unchanged Spotify observations no longer supersede display
   commands every two seconds.
+- Changed Git observations now have a regression test proving the newest branch
+  and dirty state replace the pending desk render. Live Codex App Server
+  connect/start/complete/offline events similarly update the desk to
+  READY/RUNNING/OFFLINE without persisting transcript state or rerendering on
+  every item delta.
 - Firmware has one in-flight control, an eight-entry actual-size control queue,
-  control-before-audio draining, explicit socket teardown/recreate, non-spamming
-  Wi-Fi association, IPv4 mDNS endpoint use with `zero.local` certificate
-  validation, no Wi-Fi power save, reliable result retry/ack and correlated
-  render/result timing.
+  control-before-audio draining, explicit teardown for Wi-Fi/overflow, SDK
+  socket auto-reconnect for ordinary transport loss, IPv4 mDNS endpoint use with
+  `zero.local` certificate validation, no Wi-Fi power save, reliable result
+  retry/ack and correlated render/result timing. Focus state and elapsed time are
+  centered by measured glyph width.
 
 ## Fresh verification
 
-Passed on the committed repair tree and installed build:
+Passed on functional repair checkpoint `0c3e79e`:
 
 - `make test` (Go race plus Python suite).
-- `swift test --package-path apps/macos`: 25 tests, one environment-gated live
+- `swift test --package-path apps/macos`: 26 tests, one environment-gated live
   test skipped in the normal suite.
 - Firmware host tests and ESP-IDF 5.5.2 build; release/schema checks; renderer
   tests; installer tests.
-- Signed bundle build, strict code-sign verification, upgrade dry-run and signed
-  production upgrade with rollback snapshot.
-- Installed doctor: audit/runtime healthy, ChatGPT, no API key, five models,
-  FluidAudio 0.15.6 installed, physical node online, no Codex approvals.
-- Native accessibility/UI inspection: Settings, model list, project tasks,
-  contextual inspector, responsive shell, desk online/acknowledged.
-- Full installed quit/relaunch: no new crash, voice model persisted, Codex and
-  desk returned online.
-- Physical socket recovery: after a deliberate five-second daemon outage, the
-  node re-authenticated **3.986 s** after daemon restart. The measured cold boot
-  in the same run authenticated at **9.523 s**.
-- Exact final-firmware 50-command run: 50/50 acknowledged, zero failures or
-  duplicates, all attempt 1; commit-to-render p95 **276.7 ms**, max **383.4 ms**;
-  commit-to-result p95 **506.3 ms**, max **1,644.5 ms**; zero queue overflows.
+- Signed bundle build, strict code-sign verification and upgrade dry-run. The
+  real upgrade is blocked only at the user-visible Keychain password gate; no
+  production files, database or LaunchAgent were changed by the attempts.
+- Firmware app-only flash at `0x10000` hash-verified image
+  `50a7fb03f5a47d1fe15e5ab0dcc841b3cb5a8bc7867eaee672510972c7d7a373`.
+  It booted to authenticated online at 8.032 seconds and reported zero queue
+  overflows before the diagnostic monitor was closed.
 
 ## Remaining gates
 
-- User functional approval of this installed fixing pass; do not start visual
+- User must complete the Keychain prompt with the login password and **Always
+  Allow**. Then install the signed patch, verify independent snapshot/task/detail
+  loading and voice-model persistence, and run the exact installed-daemon plus
+  flashed-firmware reconnect and 50-command physical gate.
+- User functional approval of the installed fixing pass; do not start visual
   redesign before it.
 - Luna repository/forbidden-sentinel isolation remains unproven, so Luna routing
   remains fail-closed even though the exact model is advertised.

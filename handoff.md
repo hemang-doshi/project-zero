@@ -1,6 +1,6 @@
 # Project Zero — full project handoff
 
-Updated: **2026-09-10 00:17 IST**. Start with [AGENTS.md](AGENTS.md) and
+Updated: **2026-09-10 01:41 IST**. Start with [AGENTS.md](AGENTS.md) and
 [snapshot.md](snapshot.md). This document records durable architecture,
 boundaries, evidence and recovery context; the snapshot records the newest
 checkout/process/test state.
@@ -69,8 +69,12 @@ plan and exact approved HTML visual are under
 | Release | `core/release/manifest.json`, `tools/{build-macos,install-release,release-gen,schema-gen}.py`; product/build 0.3.0/0.3.0-1 with protocol/render/database compatibility preserved. |
 
 The native task view groups by the exact canonical registered repository path;
-unmatched tasks remain in Inbox. Externally active tasks are read-only. An idle
-matching task may be explicitly claimed/resumed by this daemon. Codex remains the
+unmatched tasks remain in Inbox. The live snapshot does not synchronously list
+Codex history: task enumeration has its own 15-second bounded request, queries
+each registered project before the bounded Inbox list, and refreshes on thread,
+turn and resync changes. App Server `notLoaded` is a dormant task state and is
+presented as **Idle**. Externally active tasks are read-only. An idle matching
+task may be explicitly claimed/resumed by this daemon. Codex remains the
 transcript/tool-history source of truth; Zero persists bindings, approval state,
 evidence references, candidate metadata and lineage only.
 
@@ -122,10 +126,14 @@ The persistent signing identity is **Project Zero Local Release**. Runtime
 authority lives under Keychain service `project-zero.runtime-authority`. Never
 print/export/regenerate it to suppress prompts or copy it into SQLite/logs.
 Installation preflights authority, stages a signed bundle, captures a consistent
-SQLite/WAL backup and restores on failed health. The production upgrade passed
-health and preserved history, grants, paired keys and Keychain identity. Its
-rollback snapshot is
-`~/Library/Application Support/ProjectZero/recovery/1788979394527114000`.
+SQLite/WAL backup and restores on failed health. The preceding production upgrade
+passed health and preserved history, grants, paired keys and Keychain identity.
+Its current rollback snapshot is
+`~/Library/Application Support/ProjectZero/recovery/1788980384385453000`.
+The newest signed functional patch is built but not installed. Its real upgrade
+attempts stopped before staging or production mutation because macOS requires
+the owner to enter the login-keychain password and choose **Always Allow** for
+the newly signed `zerod` binary. Do not bypass or replace that identity.
 Installer tests and dry-run cover old `ZeroMenu` termination and v0.2 rollback
 compatibility; a full installed rollback rehearsal remains unaccepted.
 
@@ -148,22 +156,26 @@ Current USB path is `/dev/cu.usbserial-1420`; always re-enumerate rather than gu
 Times Gate at `/Users/hemangdoshi/Developer/times-gate` is read-only reference.
 
 The old build-7 physical capture hit `ZERO COMMAND QUEUE OVERFLOW` after 340 audio
-frames / 313 accepted and did not recover. The installed v0.3 firmware uses one
+frames / 313 accepted and did not recover. The current v0.3 firmware uses one
 in-flight control, an eight-pointer actual-size queue, control-before-audio
-draining, reliable result retry/ack, explicit socket teardown, serialized Wi-Fi
+draining, reliable result retry/ack, explicit teardown for Wi-Fi/overflow,
+ESP-IDF socket auto-reconnect for ordinary transport loss, serialized Wi-Fi
 association, no Wi-Fi power save and discovered IPv4 transport with `zero.local`
-certificate validation. Only the app partition at `0x10000` was flashed; NVS and
-provisioning were preserved.
+certificate validation. Changed Git state and live App Server lifecycle state
+replace the desk render; unchanged observations do not churn it. Focus state and
+elapsed time are centered by actual glyph width. Only the app partition at
+`0x10000` was flashed; NVS and provisioning were preserved. The hash-verified
+flashed image was
+`50a7fb03f5a47d1fe15e5ab0dcc841b3cb5a8bc7867eaee672510972c7d7a373` and first
+authenticated online at 8.032 seconds with zero observed queue overflows.
 
-On the exact flashed build, a five-second daemon outage recovered 3.986 seconds
-after daemon bootstrap; the same run cold-booted to authenticated online in 9.523
-seconds. A serial-correlated 50-command run acknowledged 50/50 with no failures,
-duplicates or queue overflows, all attempt 1: render p95 276.7 ms/max 383.4 ms and
-result p95 506.3 ms/max 1,644.5 ms. Earlier failed diagnostic runs remain useful
-evidence: forced Wi-Fi reassociation took 53 seconds and was rejected; socket-only
-recovery is the accepted design. Periodic transient network failures can still be
-visible as queued/retrying state, but the final acceptance run met the explicit
-latency and recovery gates.
+The earlier transport build once completed a 50-command run, but a later exact
+run exposed repeated TLS timeout/reassociation churn. That earlier metric is not
+acceptance for the current patch. The installed daemon still lacks the current
+15-second TLS-handshake headroom and live Codex-desk update, so the exact combined
+reconnect and 50-command physical gate must run after the Keychain-approved
+upgrade. Never report that remaining gate as passed from host tests or the prior
+binary.
 
 The display’s dark horizontal band persisted on stationary gray with drawing
 paused and did not disappear after reference initialization. That implicates
@@ -177,16 +189,18 @@ with DTR/RTS disabled, so account for the interruption in future evidence.
 
 ## 7. Verification status and next safe step
 
-Fresh evidence is in
-[v0.3 acceptance](docs/evidence/2026-09-09-v03-acceptance.md): Go race/Python,
-25 Swift tests, firmware host/ESP-IDF build, generated release/schema checks,
-renderer and installer tests, signed bundle, strict code-sign, dry-run, installed
-upgrade, native UI inspection, full quit/relaunch, local voice persistence/live
-capture, physical reconnect/latency and the 120-second memory guard all passed in
-their stated scope.
+Functional repair checkpoint `0c3e79e` passes Go race/Python, 26 Swift tests (one normal
+environment skip), firmware host/ESP-IDF build, generated release/schema checks,
+renderer and installer tests, signed bundle verification and upgrade dry-run.
+The current physical image booted and authenticated cleanly, but the exact
+installed-daemon/firmware reconnect and 50-command run remains pending.
 
-The user asked to stop after this functional fixing pass. Leave the installed app
-open and wait for approval before beginning visual redesign. Luna isolation,
+Next safe step: have the owner complete the Keychain password prompt with
+**Always Allow**, rerun the signed upgrade, verify the snapshot is fast and small,
+all registered-project tasks plus Inbox load separately, a selected dormant task
+loads its activities while labeled Idle, and voice assets remain installed. Then
+run the physical reconnect/50-command gate, update evidence, commit, and stop for
+the user's functional approval. Do not begin visual redesign. Luna isolation,
 bundled PCM accuracy, permission-denial/hotkey-conflict matrix and a full installed
 rollback rehearsal remain acceptance work. Luna stays fail-closed until isolation
 is proven.
@@ -196,5 +210,6 @@ only the `codex/v03-native-app` worktree; preserve the primary checkout’s unre
 files; run development with an explicit temporary `--data` path; and update this
 handoff plus snapshot before ending.
 
-The functional repair checkpoint is `c86a1ce`; the following documentation
-reconciliation commit refreshes the operational handoff after that commit.
+The current functional repair checkpoint is `0c3e79e`; this documentation
+reconciliation records its still-pending Keychain, installation and physical
+gates.
