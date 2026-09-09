@@ -1,18 +1,18 @@
 # Project Zero — full project handoff
 
-Updated: **2026-09-09 12:33 IST**. Start with [AGENTS.md](AGENTS.md) and [snapshot.md](snapshot.md). This document supplies durable context; the snapshot supplies the newest checkout/installation/test state. Every agent must maintain both. Pending items are not permission to resume a task the user stopped.
+Updated: **2026-09-09 17:55 IST**. Start with [AGENTS.md](AGENTS.md) and [snapshot.md](snapshot.md). This document supplies durable context; the snapshot supplies the newest checkout/installation/test state. Every agent must maintain both.
 
 ## 1. Current user direction and project purpose
 
 The user reaffirmed that Project Zero needs a dedicated native macOS application comparable in role to the Codex desktop app. That application is the primary cockpit and abstraction layer. The menu bar is a compact companion for status, permissions/approvals and useful quick controls; it must not be the main project-selection, intent-entry or coding interface. Remove the menu's “Work on Project Zero” workflow from the product direction. Show elapsed focus time with hours in the native app instead of unbounded minutes. The reported roughly 20-second menu pause/resume-to-ESP32 delay is a major reliability defect; connected propagation should feel immediate and offline/queued state must be explicit.
 
-The user wants the future conversational layer to reuse the existing Codex ChatGPT login if supported: general typed input, transcribed voice and model-assisted intent understanding use GPT-5.6 Luna at medium reasoning, while actual coding work uses GPT-5.6 Sol at medium reasoning. Preserve local deterministic parsing for known Zero commands. There is no advertised GPT-6 Luna model. No implementation, deployment, hardware test or automatic model invocation was authorized or performed in the review that recorded this direction. Continue to leave the display band alone unless the user reopens it.
+The user approved the v0.3 design and explicitly authorized its implementation. Reuse ChatGPT-backed Codex App Server auth only: general typed/transcribed unknown input may use GPT-5.6 Luna medium after isolation proof, while explicit coding uses GPT-5.6 Sol medium. Preserve deterministic parsing, do not fall back to another model or an API key, and make no automatic model calls. Continue to leave the display band alone.
 
 Project Zero is a personal, local-first environment runtime on the personal Mac, with a dedicated ESP32 desk display. The everyday loop is: explicitly select a project, start focus, see elapsed/state/connectivity plus Git, observed agent status and Spotify, pause/resume using BOOT, and recover durable state across restarts. The runtime owns state; interfaces reflect committed state and show uncertainty honestly.
 
 The user values execution after planning, predictable installation, consistent versions and minimal configuration burden. Avoid repeated approval questions for already-authorized reversible work. Use one agent in the same task, meaningful test-first changes and evidence before completion claims. Do not hide an unsupported integration or a physical failure behind a passing simulator test.
 
-Canonical product specification: [PROJECT_ZERO_SPEC.md](PROJECT_ZERO_SPEC.md), originally [the Google specification](https://docs.google.com/document/d/1LLFTPbh4YMIST0SH27XJmf3ITT1vlHki-crrpNFbu_I/edit?tab=t.0). Its header still says **Version 0.1** even though the current product/release branch is 0.2.0; do not describe the canonical file itself as spec v0.2 until it is deliberately revised. Latest approved release plan/design:
+Canonical product specification: [PROJECT_ZERO_SPEC.md](PROJECT_ZERO_SPEC.md), now deliberately ratified as **Version 0.3**. The approved v0.3 plan and exact finalized visual artifact are under `docs/superpowers/{plans,specs}/2026-09-09-v03-native-command-center*`. The v0.2 documents remain historical release context.
 
 - [v0.2 complete implementation and reliable installation](docs/superpowers/plans/2026-09-09-v02-release.md)
 - [release design](docs/superpowers/specs/2026-09-09-v02-release-design.md)
@@ -23,11 +23,11 @@ Canonical product specification: [PROJECT_ZERO_SPEC.md](PROJECT_ZERO_SPEC.md), o
 ## 2. Decisions and boundaries that persist
 
 - Personal Mac only. Never discover, enroll, inspect or collect context from the work Mac. Do not scan the Developer directory. Additional personal repositories require explicit registration; only Project Zero is initially registered.
-- Codex observation is metadata-only and must not start/resume coding work. Turn completed/failed/interrupted is distinct from achieving a software objective. Do not infer completion from inactivity or a hook Stop event, and do not scrape UI/private databases/transcripts.
+- Codex integration is now authorized only through the supervised pinned App Server. Persist Zero-owned bindings/approvals/evidence metadata, but leave transcripts/tool history in Codex and never scrape private Codex storage. Externally active threads are read-only; turn completion is not objective completion.
 - Spotify observation uses the installed Mac application; no playback controls, account API or automatic app launch. **Later user amendments authorized artwork and a real bass-reactive waveform**, superseding the original no-artwork scope. No microphone, raw audio storage/transmission, or artwork rotation.
 - BOOT pauses/resumes focus regardless of media. Reset/EN is never an input button. Offline presses are discarded.
 - Three bounded routines: Git refresh during focus, verified relevant Codex completion once (blocked with observation), and a reminder at 45 accumulated active minutes. Reminders do not pause focus. Unreviewed firings do not count as correct.
-- Known intent phrases resolve locally. Unfamiliar phrasing may use Codex only after a per-request export preview and approval, complete restricted context/tools isolation, schema validation and mandatory proposal review. Limits are one concurrent request, 30 seconds, 20/day, no retries. This optional path is currently disabled, not secretly substituted with a less restricted model session.
+- Known intent phrases resolve locally. The approved v0.3 route contract replaces the older optional-parser limits: Luna is tool-free/read-only/empty-cwd and fail-closed behind adversarial isolation; Sol is exact-project workspace-write with network disabled and user-routed approvals. Neither route automatically retries uncertain turns or substitutes models.
 - User explicitly **waived the 24-hour soak and 14-day evaluation release gates**. No scheduled AI checks or automatic model calls. The hourly `project-zero-hardware-soak` automation was recorded PAUSED; the obsolete local collector was stopped. Preserve incomplete evidence; do not restart either.
 - Keep “implemented,” “ready for evaluation,” and “accepted” distinct. Full v0.2 is not accepted; Codex outcomes, hardware reliability and other checks remain open.
 
@@ -42,7 +42,7 @@ Canonical product specification: [PROJECT_ZERO_SPEC.md](PROJECT_ZERO_SPEC.md), o
 | Policy and effects | `core/runtime/actions.go`, `dispatch.go`. Permission states DENIED, ASK, SESSION_ALLOWED, ALWAYS_ALLOWED; deny precedence, exact-action approval, deadlines, desired display restoration and transactional outbox. Never blindly repeat an uncertain non-idempotent effect. |
 | Projects / focus / context | `core/runtime` personal/session/context code. Stable project registration and aliases, explicit end/switch, accumulated elapsed time, provenance/freshness and explicit override precedence. RUNNING time includes runtime downtime; PAUSED time freezes. Projection rebuild must not dispatch physical effects. |
 | Integrations | `integrations/git`, runtime integration/workers code, native helpers. Fixed Git arguments/timeouts on registered paths only, no fetch/scripts/file mutation. Integration work stays outside serialized transactions. Spotify nominally polls every 2 s while enabled/running; Git every 15 s during focus. |
-| Native UI | `apps/macos`: the current `ZeroMenu` SwiftUI/AppKit window is only an early menu-bar interface, not the required native cockpit. `ZeroKit` provides Unix transport/artwork/filter code; `ZeroMacObserve` provides Spotify scripting; `ZeroAudio` provides the Core Audio tap. Pending request identity survives transport uncertainty. The next UI design must introduce a normal native app window, reduce the menu surface, and format elapsed time as hours/minutes/seconds. |
+| Native UI | `apps/macos`: the v0.3 plan replaces `ZeroMenu` with `ZeroApp`, a normal SwiftUI window plus compact `MenuBarExtra`, while preserving bundle and LaunchAgent identities. `ZeroKit` owns typed DTO/transport; helpers remain separately scoped. The approved three-pane design and H:MM:SS timer are canonical. |
 | ESP32 | `nodes/esp32-desk/main`: protocol parser, rendering, provisioning, keys, debounced BOOT, Wi-Fi/WebSocket lifecycle. |
 | Schemas / generators | `proto/schemas`, `proto/fixtures`; `tools/schema-gen.py`, `tools/release-gen.py`. Display fixtures run in Go and C. Do not manually diverge generated metadata. |
 | Install / recovery | `tools/build-macos.py`, `install-release.py`, `setup-signing.py`; `docs/runbooks/`. |
@@ -51,7 +51,7 @@ CLI scope includes status/doctor/version, nodes/pairing/revocation, grants/capab
 
 ## 4. Installation, release identity and production state
 
-Current exact build is in [snapshot.md](snapshot.md). `core/release/manifest.json` is the source of product version, build identity, supported protocols/render schemas and migration level. Generated Swift/C metadata must agree. Product `0.2.0` is separate from protocol `0.1`, render `0.2`, and database level `2`.
+Current installed build remains 0.2.0-7; active source changes are isolated on `codex/v03-native-app`. `core/release/manifest.json` remains the source of version truth. v0.3 will be product/build 0.3.0/0.3.0-1 while protocol 0.1, render 0.2, and database level 2 stay unchanged.
 
 Production locations:
 
@@ -152,8 +152,8 @@ Authorized release workflow: build/sign with `python3 tools/build-macos.py`; pre
 ## 8. How to take over safely
 
 1. Read these three root documents and the current user request. Check `git status`, installed versions and health without changing session state.
-2. Preserve the uncommitted implementation inventory from the snapshot. `git checkout` of the old implementation HEAD would not reproduce the installed build 7. Do not automatically commit unfinished physical fixes as accepted work.
-3. If engineering is requested, define the next bounded verification target and isolate development from production. Treat failed physical captures as failures even though software tests pass.
+2. Build-7 is preserved in `486c465` with an explicit non-acceptance commit. Use the `codex/v03-native-app` worktree and do not sweep the primary checkout’s unrelated untracked files into this branch.
+3. Execute the approved v0.3 plan checkpoint by checkpoint with tests before implementation and isolated development data. Treat failed physical captures and unsupported Codex isolation as blockers even when software tests pass.
 4. Update snapshot with exact outcomes/current dirty work, and reconcile this handoff before ending. Keep logs and long incident details in evidence files; never turn AGENTS.md into a running diary.
 
 The AGENTS.md base is the community `multica-ai/andrej-karpathy-skills` guidance at commit `2c606141936f1eeef17fa3043a72095b4765b9c2`, adapted to agent-neutral naming. Upstream README declares MIT and explicitly invites copying/customization; no claim is made that Karpathy authored that repository.

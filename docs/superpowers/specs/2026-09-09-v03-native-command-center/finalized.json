@@ -1,0 +1,12 @@
+{
+  "source_mockup": null,
+  "source_plan": null,
+  "mode": "freeform",
+  "html_file": "/Users/hemangdoshi/.gstack/projects/project-zero/designs/main-command-center-20260909/finalized.html",
+  "pretext_tier": "card-grid-prepare-layout",
+  "framework": "vanilla",
+  "iterations": 2,
+  "date": "2026-09-09T11:52:55Z",
+  "screen": "native-command-center-and-skill-evolution",
+  "branch": "build/v0.2"
+}

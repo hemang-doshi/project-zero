@@ -1,6 +1,6 @@
 Project Zero Canonical Build Specification
 Architecture product protocol security and staged implementation plan
-Version 0.1
+Version 0.3
 8 September 2026
 
 
@@ -9,6 +9,20 @@ This document is the canonical build specification for Project Zero. It defines 
 Project Zero is a local-first personal environment runtime. The personal Mac is the initial authority, a native macOS application is the cockpit, and software, agents, phones, and physical devices participate through explicit capabilities and authenticated protocol messages.
 Canonical rule
 A conflicting implementation is a defect unless an explicit architecture decision record supersedes this specification.
+
+Version 0.3 ratification — native command center
+
+Version 0.3 makes the normal-window macOS application the primary Project Zero cockpit. The menu-bar extra is a compact companion for focus status, accumulated H:MM:SS time, desk delivery state, pending approvals, pause/resume, opening the app, settings, and quit. It is not a project-selection, intent-entry, or coding surface. The approved visual contract is preserved under `docs/superpowers/specs/2026-09-09-v03-native-command-center/`.
+
+`zerod` remains the sole authority for committed state, device delivery, model routing, approvals, and skill lineage. The SwiftUI application communicates only through the owner-restricted Zero API; it does not inspect Codex databases, sockets, rollout files, auth tokens, or credentials. Codex App Server 0.153.4 is the only model runtime and may reuse only ChatGPT-backed Codex authentication. Project Zero never requests, stores, or falls back to an API key.
+
+Known Zero commands remain deterministic and cause no model call. Unknown conversational or intent-classification input may use `gpt-5.6-luna` at medium reasoning only after its empty-workspace, no-tools, read-only boundary passes adversarial isolation tests. Coding work uses `gpt-5.6-sol` at medium reasoning in an explicitly selected registered repository with workspace-write sandboxing, network disabled by default, and user-routed approvals. No model substitution is allowed. Voice-originated coding work always stops in an editable composer; exact reversible deterministic voice commands may auto-send after clean local transcription.
+
+Voice transcription is local, English-only, push-to-talk, and based on FluidAudio 0.15.6 with explicitly acquired model assets. Only final transcripts are retained; raw PCM and temporary audio files are not persisted. Permission denial, missing models, hotkey conflicts, or transcription failure must not disable typed operation.
+
+The skill-improvement boundary ports only the Phase-1 dataset, parsing, constraint, benchmark-gate, and lineage semantics from `nousresearch/hermes-agent-self-evolution` commit `0a929e3aa20e15cf04dc7c28492a7d41a5139125`, with provenance and MIT attribution. No Hermes runtime, providers, memory, SessionDB, messaging, monitoring, OpenAI SDK, or continuous evolution is included. Evidence is Zero-owned and correction-driven; generation starts only after explicit approval, uses at most twelve Codex turns, and activation, global promotion, and rollback are separately authorized and fully lineage-tracked.
+
+Version 0.3 uses product version 0.3.0 and build 0.3.0-1 while retaining Zero Protocol 0.1, render schema 0.2, and database level 2. Device delivery is acknowledged and correlated from authoritative commit through render completion. The acceptance target for 50 alternating physical pause/resume commands is zero loss or duplication, p95 commit-to-render-result no greater than one second, and maximum no greater than two seconds. The known physical display-band investigation is excluded from this version.
 ________________
 
 

@@ -1,0 +1,752 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Project Zero — Native Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080a0d;
+      --chrome: #0d1014;
+      --sidebar: #101419;
+      --surface: #13181e;
+      --surface-2: #171d24;
+      --surface-3: #1c232b;
+      --line: #252d36;
+      --line-strong: #35414d;
+      --text: #f1f4f7;
+      --text-2: #a7b0ba;
+      --text-3: #6f7a86;
+      --cyan: #52d3e8;
+      --cyan-soft: rgba(82, 211, 232, .12);
+      --green: #65d18a;
+      --green-soft: rgba(101, 209, 138, .11);
+      --amber: #e6b85c;
+      --amber-soft: rgba(230, 184, 92, .11);
+      --red: #ef7d7d;
+      --blue: #81aef6;
+      --r-sm: 6px;
+      --r-md: 9px;
+      --sidebar-w: 246px;
+      --inspector-w: 318px;
+      --focus-h: 58px;
+      --title-h: 42px;
+      --font: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      --mono: "JetBrains Mono", "SF Mono", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; }
+    body.light {
+      color-scheme: light;
+      --bg: #e8ebee;
+      --chrome: #eef0f2;
+      --sidebar: #f4f5f6;
+      --surface: #ffffff;
+      --surface-2: #f1f3f4;
+      --surface-3: #e9edef;
+      --line: #d2d7db;
+      --line-strong: #b8c0c7;
+      --text: #182026;
+      --text-2: #53606b;
+      --text-3: #818c95;
+      --cyan: #087f96;
+      --cyan-soft: rgba(8, 127, 150, .10);
+      --green: #208649;
+      --green-soft: rgba(32, 134, 73, .10);
+      --amber: #96640e;
+      --amber-soft: rgba(150, 100, 14, .10);
+    }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body {
+      background: radial-gradient(circle at 50% -20%, #18212a 0, var(--bg) 43%);
+      color: var(--text);
+      font-family: var(--font);
+      font-size: 13px;
+      letter-spacing: -.008em;
+    }
+    button, input, textarea { font: inherit; }
+    button { color: inherit; }
+    .app {
+      width: min(1440px, calc(100vw - 32px));
+      height: min(900px, calc(100vh - 32px));
+      margin: 16px auto;
+      display: grid;
+      grid-template-rows: var(--title-h) 1fr;
+      border: 1px solid #2b333c;
+      border-radius: 12px;
+      background: var(--chrome);
+      box-shadow: 0 28px 80px rgba(0,0,0,.54), 0 1px 0 rgba(255,255,255,.035) inset;
+      overflow: hidden;
+    }
+    .titlebar {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) 1fr var(--inspector-w);
+      align-items: center;
+      background: rgba(15,18,23,.94);
+      border-bottom: 1px solid var(--line);
+      -webkit-app-region: drag;
+    }
+    .traffic { display: flex; gap: 8px; padding-left: 14px; }
+    .traffic i { width: 12px; height: 12px; border-radius: 50%; display: block; }
+    .traffic i:nth-child(1) { background: #ff5f57; }
+    .traffic i:nth-child(2) { background: #febc2e; }
+    .traffic i:nth-child(3) { background: #28c840; }
+    .window-title { text-align: center; color: var(--text-2); font-size: 12px; font-weight: 500; }
+    .title-actions { justify-self: end; display: flex; align-items: center; gap: 7px; padding-right: 10px; }
+
+    .icon-button, .tiny-button, .primary-button, .ghost-button {
+      border: 1px solid var(--line-strong);
+      background: #171c22;
+      border-radius: var(--r-sm);
+      cursor: pointer;
+    }
+    .icon-button { width: 27px; height: 27px; display: grid; place-items: center; color: var(--text-2); }
+    .icon-button:hover, .tiny-button:hover, .ghost-button:hover { background: #202832; border-color: #465461; color: var(--text); }
+    .icon-button svg { width: 14px; height: 14px; }
+
+    .workspace {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(500px, 1fr) var(--inspector-w);
+    }
+    .sidebar, .inspector { min-height: 0; background: var(--sidebar); }
+    .sidebar { border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+    .inspector { border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+    .main { min-width: 0; min-height: 0; display: grid; grid-template-rows: var(--focus-h) 1fr; background: #0f1318; }
+
+    .sidebar-head { padding: 13px 12px 8px; }
+    .brand { display: flex; align-items: center; gap: 9px; margin-bottom: 12px; }
+    .zero-mark { width: 22px; height: 22px; border: 1px solid #4d5b68; border-radius: 50%; position: relative; }
+    .zero-mark::after { content: ""; position: absolute; inset: 5px; border: 1px solid var(--cyan); border-radius: 50%; box-shadow: 0 0 12px rgba(82,211,232,.35); }
+    .brand strong { font-size: 14px; font-weight: 650; }
+    .new-chat {
+      width: 100%; height: 32px; border: 1px solid #33404c; border-radius: 7px;
+      background: #171d23; color: var(--text); display: flex; align-items: center;
+      justify-content: space-between; padding: 0 10px; cursor: pointer;
+    }
+    .new-chat:hover { border-color: #4c5c69; background: #1c232b; }
+    .shortcut { font-family: var(--mono); font-size: 10px; color: var(--text-3); }
+    .nav-scroll { overflow: auto; padding: 3px 8px 16px; }
+    .section-label { color: var(--text-3); font-size: 10px; font-weight: 600; letter-spacing: .09em; margin: 15px 8px 6px; }
+    .nav-row {
+      min-height: 31px; display: flex; align-items: center; gap: 8px; padding: 5px 8px;
+      border-radius: 6px; color: var(--text-2); cursor: pointer; user-select: none;
+    }
+    .nav-row:hover { background: rgba(255,255,255,.035); color: var(--text); }
+    .nav-row.selected { background: var(--cyan-soft); color: var(--text); }
+    .nav-row.selected .nav-icon { color: var(--cyan); }
+    .nav-icon { width: 16px; text-align: center; color: var(--text-3); font-family: var(--mono); font-size: 11px; }
+    .nav-copy { min-width: 0; flex: 1; }
+    .nav-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+    .nav-meta { margin-top: 2px; color: var(--text-3); font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(101,209,138,.4); }
+    .status-dot.amber { background: var(--amber); box-shadow: none; }
+    .badge { min-width: 17px; height: 17px; padding: 0 5px; display: grid; place-items: center; border-radius: 9px; background: #2b3540; color: #c7d0d8; font: 10px var(--mono); }
+    .tree-indent { margin-left: 16px; padding-left: 8px; border-left: 1px solid #252d35; }
+    .sidebar-foot { margin-top: auto; padding: 9px 8px 11px; border-top: 1px solid var(--line); }
+
+    .focus-strip {
+      display: flex; align-items: center; gap: 12px; padding: 0 16px;
+      border-bottom: 1px solid var(--line); background: rgba(17,21,27,.92);
+    }
+    .focus-project { min-width: 0; display: flex; align-items: center; gap: 8px; }
+    .focus-project strong { font-size: 12px; font-weight: 600; }
+    .state-pill { border: 1px solid rgba(101,209,138,.26); background: var(--green-soft); color: #8ce2a9; padding: 4px 7px; border-radius: 5px; font: 10px var(--mono); letter-spacing: .04em; }
+    .timer { font: 600 16px var(--mono); letter-spacing: .02em; min-width: 76px; }
+    .delivery { display: flex; align-items: center; gap: 6px; color: var(--text-3); font: 10px var(--mono); }
+    .delivery .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+    .focus-spacer { flex: 1; }
+    .tiny-button { padding: 5px 9px; font-size: 11px; color: var(--text-2); }
+    .pause-button { border-color: rgba(230,184,92,.28); color: #ebc777; background: var(--amber-soft); }
+
+    .conversation { min-height: 0; display: grid; grid-template-rows: 48px 1fr auto; }
+    .conversation-head { display: flex; align-items: center; padding: 0 18px; border-bottom: 1px solid var(--line); }
+    .conversation-title { min-width: 0; }
+    .conversation-title strong { display: block; font-size: 13px; font-weight: 600; }
+    .conversation-title span { color: var(--text-3); font-size: 10px; }
+    .conversation-actions { margin-left: auto; display: flex; gap: 7px; }
+    .stream { overflow: auto; padding: 23px 9% 30px; scroll-behavior: smooth; }
+    .message { margin: 0 0 21px; max-width: 760px; }
+    .message.user { margin-left: auto; width: fit-content; max-width: 74%; }
+    .message.user .bubble { background: #1c252e; border: 1px solid #2e3a45; padding: 10px 12px; border-radius: 10px 10px 3px 10px; line-height: 1.48; }
+    .speaker { display: flex; align-items: center; gap: 7px; color: var(--text-3); font-size: 10px; margin-bottom: 7px; }
+    .speaker-mark { width: 18px; height: 18px; border-radius: 5px; background: var(--cyan-soft); color: var(--cyan); display: grid; place-items: center; font: 600 9px var(--mono); }
+    .assistant-copy { color: #d7dde3; line-height: 1.56; max-width: 700px; }
+    .assistant-copy p { margin: 0 0 9px; }
+
+    .proposal {
+      margin-top: 13px; border: 1px solid #3a4651; border-left: 2px solid var(--cyan);
+      background: linear-gradient(90deg, rgba(82,211,232,.07), rgba(82,211,232,.015) 55%);
+      border-radius: 7px; overflow: hidden; max-width: 700px;
+    }
+    .proposal-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid rgba(70,82,94,.5); }
+    .proposal-head strong { font-size: 11px; font-weight: 600; }
+    .proposal-label { color: var(--cyan); font: 600 9px var(--mono); letter-spacing: .06em; }
+    .proposal-body { padding: 12px; }
+    .proposal-title { font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+    .proposal-prompt { color: var(--text-2); font-size: 11px; line-height: 1.48; }
+    .meta-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 11px; }
+    .chip { padding: 4px 7px; border-radius: 5px; border: 1px solid #303a44; color: var(--text-2); background: rgba(0,0,0,.13); font: 9px var(--mono); }
+    .proposal-actions { display: flex; gap: 7px; margin-top: 12px; }
+    .primary-button { background: #cdeff4; color: #0a1317; border-color: #e0f7fa; font-weight: 600; padding: 6px 10px; }
+    .primary-button:hover { background: white; }
+    .ghost-button { padding: 6px 10px; color: var(--text-2); }
+
+    .activity-block { border: 1px solid var(--line); border-radius: 7px; overflow: hidden; margin-top: 12px; background: #11161b; }
+    .activity-summary { width: 100%; border: 0; background: transparent; display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; padding: 9px 10px; cursor: pointer; text-align: left; }
+    .activity-summary:hover { background: rgba(255,255,255,.025); }
+    .activity-summary .chev { color: var(--text-3); transition: transform .16s; }
+    .activity-block.open .chev { transform: rotate(90deg); }
+    .activity-summary strong { font-size: 11px; font-weight: 500; }
+    .activity-summary time { font: 9px var(--mono); color: var(--text-3); }
+    .activity-detail { display: none; border-top: 1px solid var(--line); padding: 9px 11px 11px 36px; color: var(--text-2); font: 10px/1.55 var(--mono); }
+    .activity-block.open .activity-detail { display: block; }
+
+    .composer-wrap { padding: 12px 9% 16px; background: linear-gradient(0deg, #0f1318 74%, transparent); }
+    .composer { border: 1px solid #394551; background: #151b21; border-radius: 9px; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+    .composer textarea { display: block; width: 100%; height: 54px; resize: none; border: 0; outline: 0; background: transparent; color: var(--text); padding: 12px; line-height: 1.45; }
+    .composer textarea::placeholder { color: #687582; }
+    .composer-foot { height: 35px; display: flex; align-items: center; gap: 7px; padding: 0 7px 7px; }
+    .context-chip { height: 25px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid #2d3842; border-radius: 5px; color: var(--text-2); background: #11161b; font-size: 10px; }
+    .context-chip .route { color: var(--cyan); font-family: var(--mono); }
+    .send-button { margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 6px; background: #dceef0; color: #0b1115; cursor: pointer; font-weight: 700; }
+    .mic-button { width: 26px; height: 26px; border: 1px solid #33404b; border-radius: 6px; background: #1a2128; color: var(--text-2); cursor: pointer; display: grid; place-items: center; }
+    .mic-button:hover { color: var(--cyan); border-color: #47606c; }
+
+    .inspector-head { height: 48px; display: flex; align-items: center; padding: 0 13px; border-bottom: 1px solid var(--line); }
+    .inspector-head strong { font-size: 12px; font-weight: 600; }
+    .inspector-head button { margin-left: auto; }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--line); }
+    .tab { height: 33px; border: 0; background: transparent; color: var(--text-3); font-size: 10px; cursor: pointer; position: relative; }
+    .tab.active { color: var(--text); }
+    .tab.active::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 1px; background: var(--cyan); }
+    .inspector-scroll { overflow: auto; padding: 12px; }
+    .tab-panel { display: none; min-height: 0; overflow: auto; padding: 12px; }
+    .tab-panel.active { display: block; }
+    .inspector-context { display: contents; }
+    .inspector-context.hidden { display: none; }
+    .inspect-section { padding: 0 0 14px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+    .inspect-section:last-child { border-bottom: 0; }
+    .inspect-label { font: 600 9px var(--mono); color: var(--text-3); letter-spacing: .08em; margin-bottom: 9px; }
+    .metric-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .metric { background: #141a20; border: 1px solid #222b33; border-radius: 6px; padding: 8px; }
+    .metric span { display: block; color: var(--text-3); font-size: 9px; margin-bottom: 4px; }
+    .metric strong { display: block; font: 500 11px var(--mono); }
+    .kv { display: grid; grid-template-columns: 78px 1fr; gap: 7px; padding: 4px 0; font-size: 10px; }
+    .kv dt { color: var(--text-3); }
+    .kv dd { margin: 0; color: var(--text-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .file { display: flex; align-items: center; gap: 7px; padding: 6px 0; color: var(--text-2); font: 10px var(--mono); }
+    .file .delta { margin-left: auto; color: var(--green); }
+    .timeline { position: relative; padding-left: 13px; }
+    .timeline::before { content: ""; position: absolute; left: 3px; top: 4px; bottom: 4px; width: 1px; background: #313c46; }
+    .timeline-row { position: relative; margin: 0 0 10px; }
+    .timeline-row::before { content: ""; position: absolute; left: -13px; top: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--green); border: 2px solid var(--sidebar); }
+    .timeline-row strong { display: block; font: 500 9px var(--mono); color: var(--text-2); }
+    .timeline-row span { color: var(--text-3); font-size: 9px; }
+
+    .skills-view { min-height: 0; display: none; grid-template-rows: 48px 1fr; }
+    .skills-view.active { display: grid; }
+    .skill-scroll { overflow: auto; padding: 22px 8% 34px; }
+    .evolution-card { max-width: 790px; margin: 0 auto; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); overflow: hidden; }
+    .evolution-hero { padding: 17px 18px 15px; border-bottom: 1px solid var(--line); background: linear-gradient(110deg, var(--cyan-soft), transparent 58%); }
+    .eyebrow { color: var(--cyan); font: 600 9px var(--mono); letter-spacing: .08em; }
+    .evolution-title { display: flex; align-items: center; gap: 9px; margin: 7px 0 5px; }
+    .evolution-title h2 { margin: 0; font-size: 18px; letter-spacing: -.025em; }
+    .review-pill { border: 1px solid rgba(230,184,92,.28); background: var(--amber-soft); color: var(--amber); border-radius: 5px; padding: 4px 7px; font: 9px var(--mono); }
+    .evolution-sub { color: var(--text-2); font-size: 11px; line-height: 1.5; }
+    .evolution-steps { display: grid; grid-template-columns: repeat(4,1fr); margin-top: 16px; }
+    .evolution-step { position: relative; padding-top: 13px; color: var(--text-3); font: 9px var(--mono); }
+    .evolution-step::before { content: ""; position: absolute; left: 0; right: 0; top: 3px; height: 1px; background: var(--line-strong); }
+    .evolution-step::after { content: ""; position: absolute; left: 0; top: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
+    .evolution-step.done { color: var(--green); }
+    .evolution-step.done::before, .evolution-step.done::after { background: var(--green); }
+    .evolution-step.current { color: var(--amber); }
+    .evolution-step.current::after { background: var(--amber); box-shadow: 0 0 0 3px var(--amber-soft); }
+    .evolution-body { padding: 17px 18px 18px; }
+    .evolution-grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 12px; }
+    .evolution-section { border: 1px solid var(--line); border-radius: 7px; padding: 12px; background: var(--surface-2); }
+    .evolution-section h3 { margin: 0 0 7px; font-size: 11px; }
+    .evolution-section p { margin: 0; color: var(--text-2); font-size: 10px; line-height: 1.55; }
+    .score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 9px; }
+    .score-box { padding: 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+    .score-box span { display: block; color: var(--text-3); font: 9px var(--mono); }
+    .score-box strong { display: block; margin-top: 4px; font: 600 18px var(--mono); }
+    .score-arrow { color: var(--cyan); }
+    .skill-diff { margin-top: 12px; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; font: 10px/1.6 var(--mono); }
+    .skill-diff-head { padding: 7px 10px; border-bottom: 1px solid var(--line); color: var(--text-2); background: var(--surface-2); }
+    .skill-diff-line { padding: 2px 10px; color: var(--text-2); }
+    .skill-diff-line.add { color: var(--green); background: var(--green-soft); }
+    .evolution-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .evolution-actions button { white-space: nowrap; }
+    .evolution-note { flex-basis: 100%; color: var(--text-3); font-size: 9px; line-height: 1.45; }
+
+    .voice-hud {
+      position: fixed; left: 50%; bottom: 38px; transform: translate(-50%, 20px); width: min(520px, calc(100vw - 48px));
+      padding: 10px 12px; display: flex; align-items: center; gap: 11px; border: 1px solid #3c5660;
+      border-radius: 10px; background: rgba(17,23,28,.96); box-shadow: 0 18px 60px rgba(0,0,0,.58);
+      backdrop-filter: blur(22px); opacity: 0; pointer-events: none; transition: .18s ease;
+    }
+    .voice-hud.visible { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+    .wave { display: flex; align-items: center; gap: 2px; width: 32px; height: 24px; }
+    .wave i { width: 2px; height: 6px; background: var(--cyan); border-radius: 2px; animation: wave 700ms ease-in-out infinite alternate; }
+    .wave i:nth-child(2) { animation-delay: 90ms; height: 15px; }
+    .wave i:nth-child(3) { animation-delay: 170ms; height: 20px; }
+    .wave i:nth-child(4) { animation-delay: 260ms; height: 11px; }
+    .wave i:nth-child(5) { animation-delay: 330ms; }
+    @keyframes wave { to { transform: scaleY(.42); opacity: .55; } }
+    .voice-copy { min-width: 0; flex: 1; }
+    .voice-copy strong { display: block; font-size: 11px; margin-bottom: 3px; }
+    .voice-copy span { display: block; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .voice-key { font: 9px var(--mono); color: var(--text-3); border: 1px solid #34404a; border-radius: 4px; padding: 4px 6px; }
+
+    .menu-preview {
+      position: fixed; right: 28px; top: 54px; width: 252px; border: 1px solid #48525c; border-radius: 10px;
+      background: rgba(26,29,33,.97); box-shadow: 0 18px 60px rgba(0,0,0,.5); padding: 7px; display: none;
+    }
+    .menu-preview.visible { display: block; }
+    .menu-item { min-height: 28px; display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 5px; color: #e8ebee; }
+    .menu-item:hover { background: #3178d4; }
+    .menu-item .right { margin-left: auto; color: #aeb6bd; font: 10px var(--mono); }
+    .menu-sep { height: 1px; background: #3a3f44; margin: 5px 4px; }
+    .menu-muted { color: #a6adb4; }
+
+    body.light { background: radial-gradient(circle at 50% -20%, #f8fafb 0, var(--bg) 48%); }
+    body.light .app { border-color: #b9c0c6; box-shadow: 0 24px 70px rgba(37,45,52,.22), 0 1px 0 rgba(255,255,255,.9) inset; }
+    body.light .titlebar { background: rgba(238,240,242,.96); }
+    body.light .main { background: var(--surface); }
+    body.light .icon-button,
+    body.light .tiny-button,
+    body.light .ghost-button { background: var(--surface-2); }
+    body.light .icon-button:hover,
+    body.light .tiny-button:hover,
+    body.light .ghost-button:hover { background: var(--surface-3); border-color: #9faab2; }
+    body.light .new-chat { background: var(--surface); border-color: var(--line-strong); }
+    body.light .new-chat:hover { background: var(--surface-2); border-color: #9faab2; }
+    body.light .nav-row:hover { background: rgba(8,127,150,.055); }
+    body.light .badge { background: #dce2e6; color: #46525c; }
+    body.light .tree-indent { border-left-color: var(--line); }
+    body.light .focus-strip { background: rgba(250,251,252,.94); }
+    body.light .state-pill { color: var(--green); }
+    body.light .pause-button { color: var(--amber); }
+    body.light .message.user .bubble { background: #edf4f6; border-color: #c8d8dc; }
+    body.light .assistant-copy { color: var(--text); }
+    body.light .proposal { border-color: #bac8ce; border-left-color: var(--cyan); background: linear-gradient(90deg, rgba(8,127,150,.075), rgba(8,127,150,.018) 55%); }
+    body.light .proposal-head { border-bottom-color: var(--line); }
+    body.light .chip { border-color: var(--line); background: rgba(255,255,255,.58); }
+    body.light .activity-block { background: var(--surface-2); }
+    body.light .activity-summary:hover { background: rgba(8,127,150,.045); }
+    body.light .composer-wrap { background: linear-gradient(0deg, var(--surface) 74%, transparent); }
+    body.light .composer { background: #fbfcfd; border-color: #aeb9c1; box-shadow: 0 8px 24px rgba(45,55,64,.10); }
+    body.light .composer textarea::placeholder { color: #7f8991; }
+    body.light .context-chip { background: var(--surface-2); border-color: var(--line); }
+    body.light .mic-button { background: var(--surface-2); border-color: var(--line-strong); }
+    body.light .metric { background: var(--surface); border-color: var(--line); }
+    body.light .timeline::before { background: var(--line-strong); }
+    body.light .evolution-card { box-shadow: 0 10px 30px rgba(45,55,64,.07); }
+    body.light .primary-button,
+    body.light .send-button { background: #17333b; color: #f5fbfc; border-color: #17333b; }
+    body.light .primary-button:hover { background: #0f6677; }
+
+    .inspector-collapsed { --inspector-w: 0px; }
+    .inspector-collapsed .inspector, .inspector-collapsed .title-actions { overflow: hidden; opacity: 0; pointer-events: none; }
+
+    @media (max-width: 1050px) {
+      :root { --sidebar-w: 220px; --inspector-w: 0px; }
+      .inspector, .title-actions { display: none; }
+      .stream, .composer-wrap { padding-left: 7%; padding-right: 7%; }
+    }
+    @media (max-width: 760px) {
+      :root { --sidebar-w: 0px; }
+      .sidebar, .traffic { display: none; }
+      .titlebar { grid-template-columns: 1fr; }
+      .window-title { text-align: left; padding-left: 14px; }
+      .delivery { display: none; }
+      .focus-strip { gap: 8px; padding: 0 10px; }
+      .focus-project strong { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .stream, .composer-wrap { padding-left: 14px; padding-right: 14px; }
+      .message.user { max-width: 88%; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+  </style>
+</head>
+<body>
+  <section class="app" id="app" aria-label="Project Zero native app mockup">
+    <header class="titlebar">
+      <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="window-title">Project Zero</div>
+      <div class="title-actions">
+        <button class="icon-button" id="appearanceToggle" title="Toggle appearance" aria-label="Toggle appearance">◐</button>
+        <button class="icon-button" id="menuToggle" title="Preview menu companion" aria-label="Preview menu companion">◌</button>
+        <button class="icon-button" id="inspectorToggle" title="Toggle inspector" aria-label="Toggle inspector">⌘</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <nav class="sidebar" aria-label="Project navigation">
+        <div class="sidebar-head">
+          <div class="brand"><span class="zero-mark"></span><strong>Zero</strong></div>
+          <button class="new-chat"><span>New conversation</span><span class="shortcut">⌘N</span></button>
+        </div>
+        <div class="nav-scroll">
+          <div class="section-label">PERSONAL</div>
+          <div class="nav-row"><span class="nav-icon">◎</span><div class="nav-copy"><div class="nav-title">Inbox</div><div class="nav-meta">General conversation</div></div></div>
+          <div class="nav-row"><span class="nav-icon">!</span><div class="nav-copy"><div class="nav-title">Needs attention</div></div><span class="badge">2</span></div>
+
+          <div class="section-label">PROJECTS</div>
+          <div class="nav-row selected"><span class="nav-icon">▾</span><div class="nav-copy"><div class="nav-title">Project Zero</div><div class="nav-meta">Running · 2:14:07</div></div><span class="status-dot"></span></div>
+          <div class="tree-indent">
+            <div class="nav-row selected" id="conversationNav"><span class="nav-icon">#</span><div class="nav-copy"><div class="nav-title">Native command center</div><div class="nav-meta">Conversation · now</div></div></div>
+            <div class="nav-row"><span class="nav-icon">↳</span><div class="nav-copy"><div class="nav-title">Fix display latency</div><div class="nav-meta">Sol · running</div></div><span class="status-dot"></span></div>
+            <div class="nav-row"><span class="nav-icon">↳</span><div class="nav-copy"><div class="nav-title">v0.2 acceptance</div><div class="nav-meta">Waiting for review</div></div><span class="status-dot amber"></span></div>
+          </div>
+          <div class="nav-row"><span class="nav-icon">›</span><div class="nav-copy"><div class="nav-title">Personal Site</div><div class="nav-meta">Paused · 0:42:18</div></div></div>
+
+          <div class="section-label">LIBRARY</div>
+          <div class="nav-row" id="skillsNav"><span class="nav-icon">◇</span><div class="nav-copy"><div class="nav-title">Skills</div><div class="nav-meta">1 improvement suggested</div></div><span class="badge">1</span></div>
+          <div class="nav-row"><span class="nav-icon">≡</span><div class="nav-copy"><div class="nav-title">Activity</div></div></div>
+        </div>
+        <div class="sidebar-foot">
+          <div class="nav-row"><span class="nav-icon">⚙</span><div class="nav-copy"><div class="nav-title">Settings</div></div></div>
+        </div>
+      </nav>
+
+      <main class="main">
+        <section class="focus-strip" aria-label="Active focus session">
+          <div class="focus-project"><span class="status-dot"></span><strong>Project Zero</strong></div>
+          <span class="state-pill" id="statePill">RUNNING</span>
+          <span class="timer" id="timer">2:14:07</span>
+          <span class="delivery"><span class="pulse"></span>DESK ONLINE · 163 ms</span>
+          <span class="focus-spacer"></span>
+          <button class="tiny-button pause-button" id="pauseButton">Pause</button>
+        </section>
+
+        <section class="conversation" id="conversationView">
+          <header class="conversation-head">
+            <div class="conversation-title"><strong>Native command center</strong><span>Project Zero · Luna routes, Sol executes</span></div>
+            <div class="conversation-actions">
+              <button class="icon-button" title="Search conversation">⌕</button>
+              <button class="icon-button" title="More actions">•••</button>
+            </div>
+          </header>
+
+          <section class="stream" id="stream" aria-label="Conversation">
+            <article class="message user"><div class="bubble" data-pretext contenteditable="true">The native app still shows hundreds of minutes, and pause takes about twenty seconds to reach the desk display.</div></article>
+
+            <article class="message assistant">
+              <div class="speaker"><span class="speaker-mark">Z</span><span>ZERO · LUNA MEDIUM</span></div>
+              <div class="assistant-copy" data-pretext contenteditable="true">
+                <p>I found two likely implementation issues in Project Zero: elapsed-time formatting in the Mac client and broken display delivery after the command queue overflows.</p>
+                <p>There is an active Sol task for the transport failure. I can continue that task and add the native timer fix to its scope.</p>
+              </div>
+              <section class="proposal">
+                <div class="proposal-head"><span class="proposal-label">CODING PROPOSAL</span><strong>Review before dispatch</strong></div>
+                <div class="proposal-body">
+                  <div class="proposal-title">Continue “Fix display latency”</div>
+                  <div class="proposal-prompt" data-pretext contenteditable="true">Reproduce the command-queue overflow and reconnect failure, instrument commit-to-render timing, restore sub-second delivery, and format native elapsed time as H:MM:SS.</div>
+                  <div class="meta-row"><span class="chip">PROJECT ZERO</span><span class="chip">GPT-5.6 SOL</span><span class="chip">MEDIUM</span><span class="chip">WORKSPACE WRITE</span></div>
+                  <div class="proposal-actions"><button class="primary-button">Continue task</button><button class="ghost-button">Edit prompt</button><button class="ghost-button">Dismiss</button></div>
+                </div>
+              </section>
+            </article>
+
+            <article class="message assistant">
+              <div class="speaker"><span class="speaker-mark">S</span><span>CODEX · SOL MEDIUM · RUNNING</span></div>
+              <div class="assistant-copy"><p>Tracing the state transition from the daemon outbox to the ESP32 render acknowledgement.</p></div>
+              <section class="activity-block open">
+                <button class="activity-summary"><span class="chev">›</span><strong>Inspected transport and reconnect state</strong><time>12 sec</time></button>
+                <div class="activity-detail">Read core runtime dispatch, WebSocket session state, ACK handling, and firmware command queue limits.<br>Finding: overflow clears the logical connection flag without resetting the underlying socket.</div>
+              </section>
+              <section class="activity-block">
+                <button class="activity-summary"><span class="chev">›</span><strong>Running focused transport tests</strong><time>now</time></button>
+                <div class="activity-detail">go test ./core/runtime ./core/api — transport recovery and duplicate delivery cases</div>
+              </section>
+            </article>
+          </section>
+
+          <footer class="composer-wrap">
+            <div class="composer">
+              <textarea aria-label="Ask Zero" placeholder="Ask Zero or tell Codex what to do…"></textarea>
+              <div class="composer-foot">
+                <button class="context-chip"><span>Project Zero</span><span>⌄</span></button>
+                <button class="context-chip"><span class="route">AUTO</span><span>Luna → Sol</span></button>
+                <span class="shortcut">Hold ⌥Space to talk</span>
+                <button class="mic-button" id="micButton" aria-label="Push to talk">◉</button>
+                <button class="send-button" aria-label="Send">↑</button>
+              </div>
+            </div>
+          </footer>
+        </section>
+
+        <section class="skills-view" id="skillsView">
+          <header class="conversation-head">
+            <div class="conversation-title"><strong>Skills</strong><span>Evidence-led improvements · human activation required</span></div>
+            <div class="conversation-actions">
+              <button class="context-chip"><span>Project Zero</span><span>⌄</span></button>
+              <button class="icon-button" title="Search skills">⌕</button>
+            </div>
+          </header>
+          <div class="skill-scroll">
+            <article class="evolution-card">
+              <header class="evolution-hero">
+                <span class="eyebrow">SKILL EVOLUTION · PROJECT SCOPE</span>
+                <div class="evolution-title"><h2>hardware-acceptance</h2><span class="review-pill">ACTIVATION REVIEW</span></div>
+                <div class="evolution-sub">Zero found a repeated reliability gap, generated one bounded candidate, and benchmarked it locally. Nothing changes until you activate it.</div>
+                <div class="evolution-steps">
+                  <div class="evolution-step done">EVIDENCE</div>
+                  <div class="evolution-step done">RUN APPROVED</div>
+                  <div class="evolution-step done">BENCHMARKED</div>
+                  <div class="evolution-step current">ACTIVATE</div>
+                </div>
+              </header>
+              <div class="evolution-body">
+                <div class="evolution-grid">
+                  <section class="evolution-section">
+                    <h3>Why Zero suggested this</h3>
+                    <p>Across 5 Project Zero tasks, “fixed” was reported 3 times before a physical desk-display measurement. You corrected the acceptance criteria twice.</p>
+                  </section>
+                  <section class="evolution-section">
+                    <h3>Held-out benchmark</h3>
+                    <div class="score"><div class="score-box"><span>BASELINE v3</span><strong>78%</strong></div><span class="score-arrow">→</span><div class="score-box"><span>CANDIDATE v4</span><strong style="color:var(--green)">94%</strong></div></div>
+                  </section>
+                </div>
+                <div class="skill-diff">
+                  <div class="skill-diff-head">Candidate change · acceptance contract</div>
+                  <div class="skill-diff-line">Verify software build and daemon state.</div>
+                  <div class="skill-diff-line add">+ Require device acknowledgement and measured commit-to-frame latency.</div>
+                  <div class="skill-diff-line add">+ Never report a physical failure fixed from a build result alone.</div>
+                </div>
+                <div class="evolution-actions">
+                  <button class="primary-button">Activate v4 for Project Zero</button>
+                  <button class="ghost-button">Compare full change</button>
+                  <button class="ghost-button">Reject candidate</button>
+                  <span class="evolution-note">Project-only by default. Global promotion is always a separate explicit action.</span>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <aside class="inspector" id="contextInspector" aria-label="Context inspector">
+        <div class="inspector-context" id="taskInspectorContext">
+        <header class="inspector-head"><strong>Task inspector</strong><button class="icon-button" id="closeInspector" aria-label="Close inspector">×</button></header>
+        <div class="tabs"><button class="tab active" data-panel="overviewPanel">Overview</button><button class="tab" data-panel="changesPanel">Changes</button><button class="tab" data-panel="activityPanel">Activity</button></div>
+        <div class="inspector-scroll tab-panel active" id="overviewPanel">
+          <section class="inspect-section">
+            <div class="inspect-label">EXECUTION</div>
+            <div class="metric-grid">
+              <div class="metric"><span>STATE</span><strong style="color:var(--green)">RUNNING</strong></div>
+              <div class="metric"><span>ELAPSED</span><strong>00:03:41</strong></div>
+            </div>
+            <dl>
+              <div class="kv"><dt>Model</dt><dd>GPT-5.6 Sol</dd></div>
+              <div class="kv"><dt>Reasoning</dt><dd>Medium</dd></div>
+              <div class="kv"><dt>Project</dt><dd>Project Zero</dd></div>
+              <div class="kv"><dt>Branch</dt><dd>build/v0.2</dd></div>
+              <div class="kv"><dt>Sandbox</dt><dd>Workspace write</dd></div>
+            </dl>
+          </section>
+
+          <section class="inspect-section">
+            <div class="inspect-label">CHANGED FILES</div>
+            <div class="file"><span>runtime/transport.go</span><span class="delta">+18 −6</span></div>
+            <div class="file"><span>ZeroMenuApp.swift</span><span class="delta">+9 −3</span></div>
+          </section>
+
+          <section class="inspect-section">
+            <div class="inspect-label">DISPLAY DELIVERY</div>
+            <div class="timeline">
+              <div class="timeline-row"><strong>COMMAND COMMITTED</strong><span>0 ms</span></div>
+              <div class="timeline-row"><strong>TRANSPORT SENT</strong><span>41 ms</span></div>
+              <div class="timeline-row"><strong>FIRMWARE RECEIVED</strong><span>94 ms</span></div>
+              <div class="timeline-row"><strong>FIRST FRAME</strong><span>163 ms</span></div>
+            </div>
+          </section>
+
+          <section class="inspect-section">
+            <div class="inspect-label">ACCOUNT</div>
+            <dl>
+              <div class="kv"><dt>Login</dt><dd>ChatGPT · connected</dd></div>
+              <div class="kv"><dt>Luna</dt><dd>Available</dd></div>
+              <div class="kv"><dt>Sol</dt><dd>Available</dd></div>
+              <div class="kv"><dt>Billing</dt><dd>No API key</dd></div>
+            </dl>
+          </section>
+        </div>
+        <div class="tab-panel" id="changesPanel">
+          <section class="inspect-section">
+            <div class="inspect-label">WORKTREE</div>
+            <div class="metric-grid">
+              <div class="metric"><span>FILES</span><strong>2 changed</strong></div>
+              <div class="metric"><span>LINES</span><strong style="color:var(--green)">+27 −9</strong></div>
+            </div>
+          </section>
+          <section class="inspect-section">
+            <div class="inspect-label">DIFF PREVIEW</div>
+            <div style="border:1px solid var(--line);border-radius:6px;overflow:hidden;font:9px/1.65 var(--mono);background:var(--chrome)">
+              <div style="padding:6px 8px;border-bottom:1px solid var(--line);color:var(--text-2)">runtime/transport.go</div>
+              <div style="padding:7px 8px;color:var(--text-3)">@@ reconnectSession</div>
+              <div style="padding:0 8px;background:var(--green-soft);color:var(--green)">+ socket.Close(statusNormalClosure)</div>
+              <div style="padding:0 8px;background:var(--green-soft);color:var(--green)">+ resetCommandQueue()</div>
+              <div style="padding:0 8px 7px;color:var(--text-2)">  scheduleReconnect(backoff)</div>
+            </div>
+          </section>
+          <button class="ghost-button" style="width:100%">Open full diff</button>
+        </div>
+        <div class="tab-panel" id="activityPanel">
+          <section class="inspect-section">
+            <div class="inspect-label">LIVE TASK ACTIVITY</div>
+            <div class="timeline">
+              <div class="timeline-row"><strong>TESTS RUNNING</strong><span>core/runtime · now</span></div>
+              <div class="timeline-row"><strong>PATCH APPLIED</strong><span>2 files · 14 sec ago</span></div>
+              <div class="timeline-row"><strong>TRANSPORT INSPECTED</strong><span>4 files · 36 sec ago</span></div>
+              <div class="timeline-row"><strong>TASK STARTED</strong><span>explicit command · 3 min ago</span></div>
+            </div>
+          </section>
+          <section class="inspect-section">
+            <div class="inspect-label">CONTROL</div>
+            <div style="display:flex;gap:7px"><button class="ghost-button">Steer task</button><button class="ghost-button" style="color:var(--red)">Interrupt</button></div>
+          </section>
+        </div>
+        </div>
+        <div class="inspector-context hidden" id="skillInspectorContext">
+          <header class="inspector-head"><strong>Candidate inspector</strong><button class="icon-button close-inspector" aria-label="Close inspector">×</button></header>
+          <div class="tabs"><button class="tab active" data-panel="evidencePanel">Evidence</button><button class="tab" data-panel="benchmarkPanel">Benchmark</button><button class="tab" data-panel="lineagePanel">Lineage</button></div>
+          <div class="tab-panel active" id="evidencePanel">
+            <section class="inspect-section">
+              <div class="inspect-label">OBSERVED PATTERN</div>
+              <div class="metric-grid">
+                <div class="metric"><span>RELATED TASKS</span><strong>5</strong></div>
+                <div class="metric"><span>CORRECTIONS</span><strong style="color:var(--amber)">2</strong></div>
+              </div>
+            </section>
+            <section class="inspect-section">
+              <div class="inspect-label">EVIDENCE</div>
+              <div class="timeline">
+                <div class="timeline-row"><strong>DISPLAY ACCEPTANCE</strong><span>physical latency not measured</span></div>
+                <div class="timeline-row"><strong>MENU DELIVERY</strong><span>build passed; device still stale</span></div>
+                <div class="timeline-row"><strong>USER CORRECTION</strong><span>“do not equate build with hardware acceptance”</span></div>
+              </div>
+            </section>
+            <section class="inspect-section"><div class="inspect-label">PRIVACY</div><div class="kv"><dt>Audio</dt><dd>Not retained</dd></div><div class="kv"><dt>Dataset</dt><dd>Local task excerpts</dd></div><div class="kv"><dt>Upload</dt><dd>None</dd></div></section>
+          </div>
+          <div class="tab-panel" id="benchmarkPanel">
+            <section class="inspect-section"><div class="inspect-label">HELD-OUT RESULTS</div><div class="metric-grid"><div class="metric"><span>BASELINE</span><strong>7 / 9</strong></div><div class="metric"><span>CANDIDATE</span><strong style="color:var(--green)">9 / 9</strong></div></div></section>
+            <section class="inspect-section"><div class="kv"><dt>Regressions</dt><dd>0</dd></div><div class="kv"><dt>Variance</dt><dd>Low</dd></div><div class="kv"><dt>Reviewer</dt><dd>Zero · local</dd></div></section>
+          </div>
+          <div class="tab-panel" id="lineagePanel">
+            <section class="inspect-section"><div class="inspect-label">LINEAGE</div><div class="timeline"><div class="timeline-row"><strong>v4 CANDIDATE</strong><span>benchmark passed · now</span></div><div class="timeline-row"><strong>EVOLUTION RUN</strong><span>approved by you · 8 min ago</span></div><div class="timeline-row"><strong>v3 ACTIVE</strong><span>Project Zero scope</span></div></div></section>
+            <section class="inspect-section"><div class="kv"><dt>Runtime</dt><dd>Codex only</dd></div><div class="kv"><dt>Worker</dt><dd>Hermes Phase 1 reuse</dd></div><div class="kv"><dt>Model</dt><dd>via Codex login</dd></div></section>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <aside class="voice-hud" id="voiceHud" aria-live="polite">
+    <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="voice-copy"><strong>Listening locally</strong><span id="voiceTranscript">“Zero, show me the current state of Project Zero…”</span></div>
+    <span class="voice-key">RELEASE TO SEND</span>
+  </aside>
+
+  <aside class="menu-preview" id="menuPreview" aria-label="Menu bar companion preview">
+    <div class="menu-item"><span class="status-dot"></span><strong>Project Zero</strong><span class="right">RUNNING</span></div>
+    <div class="menu-item menu-muted"><span>Elapsed</span><span class="right">2:14:07</span></div>
+    <div class="menu-item menu-muted"><span>Desk display</span><span class="right" style="color:var(--green)">ONLINE</span></div>
+    <div class="menu-sep"></div>
+    <div class="menu-item"><span>Pause focus</span><span class="right">⌥⇧P</span></div>
+    <div class="menu-item"><span>Open Project Zero</span><span class="right">⌘0</span></div>
+    <div class="menu-sep"></div>
+    <div class="menu-item menu-muted"><span>1 approval needs attention</span></div>
+  </aside>
+
+  <script type="module">
+    import { prepare, layout } from 'https://esm.sh/@chenglou/pretext';
+    const prepared = new Map();
+    await document.fonts.ready;
+    function prepareText(el) {
+      const font = getComputedStyle(el).font;
+      prepared.set(el, prepare(el.textContent, font));
+    }
+    document.querySelectorAll('[data-pretext]').forEach(prepareText);
+    function relayout() {
+      for (const [el, handle] of prepared) {
+        const style = getComputedStyle(el);
+        layout(handle, Math.max(1, el.clientWidth), parseFloat(style.lineHeight) || 18);
+      }
+    }
+    document.querySelectorAll('[contenteditable="true"]').forEach(el => {
+      new MutationObserver(() => { prepareText(el); relayout(); }).observe(el, { characterData: true, subtree: true, childList: true });
+    });
+    new ResizeObserver(relayout).observe(document.body);
+    relayout();
+  </script>
+  <script>
+    const app = document.getElementById('app');
+    const inspectorToggle = document.getElementById('inspectorToggle');
+    const micButton = document.getElementById('micButton');
+    const voiceHud = document.getElementById('voiceHud');
+    const menuToggle = document.getElementById('menuToggle');
+    const menuPreview = document.getElementById('menuPreview');
+    const pauseButton = document.getElementById('pauseButton');
+    const appearanceToggle = document.getElementById('appearanceToggle');
+    const statePill = document.getElementById('statePill');
+    const timer = document.getElementById('timer');
+    const conversationNav = document.getElementById('conversationNav');
+    const skillsNav = document.getElementById('skillsNav');
+    const conversationView = document.getElementById('conversationView');
+    const skillsView = document.getElementById('skillsView');
+    const taskInspectorContext = document.getElementById('taskInspectorContext');
+    const skillInspectorContext = document.getElementById('skillInspectorContext');
+    let paused = false;
+
+    function toggleInspector() { app.classList.toggle('inspector-collapsed'); }
+    inspectorToggle.addEventListener('click', toggleInspector);
+    document.querySelectorAll('#closeInspector, .close-inspector').forEach(button => button.addEventListener('click', toggleInspector));
+    function selectFirstInspectorTab(context) {
+      context.querySelectorAll('.tab').forEach((tab, index) => tab.classList.toggle('active', index === 0));
+      context.querySelectorAll('.tab-panel').forEach((panel, index) => panel.classList.toggle('active', index === 0));
+    }
+    function switchView(view) {
+      const showSkills = view === 'skills';
+      conversationNav.classList.toggle('selected', !showSkills);
+      skillsNav.classList.toggle('selected', showSkills);
+      conversationView.style.display = showSkills ? 'none' : 'grid';
+      skillsView.classList.toggle('active', showSkills);
+      taskInspectorContext.classList.toggle('hidden', showSkills);
+      skillInspectorContext.classList.toggle('hidden', !showSkills);
+      selectFirstInspectorTab(showSkills ? skillInspectorContext : taskInspectorContext);
+    }
+    conversationNav.addEventListener('click', () => switchView('conversation'));
+    skillsNav.addEventListener('click', () => switchView('skills'));
+    document.querySelectorAll('.activity-summary').forEach(button => button.addEventListener('click', () => button.closest('.activity-block').classList.toggle('open')));
+    document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(panel => panel.classList.remove('active'));
+      tab.classList.add('active');
+      document.getElementById(tab.dataset.panel).classList.add('active');
+    }));
+    appearanceToggle.addEventListener('click', () => document.body.classList.toggle('light'));
+    micButton.addEventListener('click', () => voiceHud.classList.toggle('visible'));
+    menuToggle.addEventListener('click', () => menuPreview.classList.toggle('visible'));
+    pauseButton.addEventListener('click', () => {
+      paused = !paused;
+      pauseButton.textContent = paused ? 'Resume' : 'Pause';
+      statePill.textContent = paused ? 'PAUSED' : 'RUNNING';
+      statePill.style.color = paused ? 'var(--amber)' : '#8ce2a9';
+      statePill.style.background = paused ? 'var(--amber-soft)' : 'var(--green-soft)';
+      timer.style.opacity = paused ? '.62' : '1';
+    });
+    document.addEventListener('keydown', event => {
+      if (event.altKey && event.code === 'Space') { event.preventDefault(); voiceHud.classList.add('visible'); }
+      if (event.key === 'Escape') { voiceHud.classList.remove('visible'); menuPreview.classList.remove('visible'); }
+      if (event.metaKey && event.key === '\\') toggleInspector();
+    });
+    document.addEventListener('keyup', event => { if (event.code === 'Space') voiceHud.classList.remove('visible'); });
+  </script>
+</body>
+</html>

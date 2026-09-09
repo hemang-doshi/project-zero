@@ -1,17 +1,17 @@
 # Current working snapshot
 
-Updated: **2026-09-09 12:33 IST**. Read [handoff.md](handoff.md) for project context and recovery details. Every agent must refresh both files after substantive work.
+Updated: **2026-09-09 17:55 IST**. Read [handoff.md](handoff.md) for project context and recovery details. Every agent must refresh both files after substantive work.
 
 ## User’s latest direction
 
-The native macOS application is the primary Project Zero cockpit. The current menu-bar window must not carry the main project-selection, intent-entry or coding workflow; keep the menu surface compact for status, permissions/approvals and genuinely useful quick controls. The native app must render accumulated focus time with hours rather than hundreds of minutes. A menu pause/resume taking roughly 20 seconds to appear on the desk display is unacceptable and must be treated as a transport/recovery failure, not normal latency.
+The user approved and authorized implementation of the complete Project Zero v0.3 native command-center plan. The native macOS application is the primary cockpit; the menu is a compact status/approval/quick-control companion. Restore acknowledged sub-second display delivery, add the bounded Codex App Server bridge and exact Luna/Sol routes, local FluidAudio push-to-talk, and the explicitly approved skill-evolution loop. Leave the display-band investigation untouched and do not install production before all relevant gates pass.
 
-For the future conversational layer, use the existing Codex ChatGPT login through the supported Codex app-server when practical. Route general typed input and transcribed voice plus model-assisted intent understanding to GPT-5.6 Luna at medium reasoning; route actual repository coding work to GPT-5.6 Sol at medium reasoning. There is no advertised GPT-6 Luna model. Preserve deterministic handling for known commands. These are product/architecture directions, not authorization in this documentation-only turn to build, deploy, flash or start autonomous model calls. Leave the display band alone.
+Known commands remain deterministic. Luna is `gpt-5.6-luna` medium and must stay unavailable until the pinned App Server passes the fail-closed isolation gate. Sol is `gpt-5.6-sol` medium for explicitly authorized repository work. Reuse ChatGPT-backed Codex auth only; no API key, automatic fallback, or automatic model calls.
 
 ## Checkout and installed state
 
-- Repository: `/Users/hemangdoshi/Developer/project-zero`; branch `build/v0.2`.
-- Last implementation commit: `56bf88d` (artwork and initial Spotify bass telemetry). Newer link/layout changes are **uncommitted** and must be preserved. The documentation commit may be newer than this implementation base.
+- Primary checkout: `/Users/hemangdoshi/Developer/project-zero`, branch `build/v0.2`. The unresolved build-7 investigation was preserved as commit `486c465`; unrelated untracked `.vscode/` and `docs/evidence/2026-09-08-soak-hour-1.md` remain only in that checkout.
+- Active implementation checkout: `/Users/hemangdoshi/Developer/project-zero/.worktrees/codex-v03-native-app`, branch `codex/v03-native-app`, based on `486c465`. Its ignored `.runtime` links to the existing local toolchain only; development data remains isolated.
 - Source manifest and installed runtime/CLI/app/desk: **0.2.0, build 0.2.0-7**. Wire protocol `0.1`, render schemas `0.1`/`0.2`, migration level `2`. Desk advertises `artwork=rgb565-32`, `audio=levels-v2`.
 - Production app: `~/Applications/Zero.app`; data/socket: `~/Library/Application Support/ProjectZero/{zero.db,zero.sock}`. `zero` resolves through `/opt/homebrew/bin/zero` to the bundled CLI.
 - Services: `dev.projectzero.zerod` and `dev.projectzero.menu`. Latest read-only check found one runtime and one menu process. No upgrade preflight remained pending; build 7 installed successfully.
@@ -19,18 +19,14 @@ For the future conversational layer, use the existing Codex ChatGPT login throug
 - Focus session `1788913498387-dfc67f5f489247d2685e37b0`: project `project-zero`, state RUNNING, revision 13. Elapsed was 23,710,248 ms when read; it continues advancing. No session command was issued in this review.
 - Codex CLI remains `0.153.4` and reports `Logged in using ChatGPT`. Its supported `app-server --stdio` initialized successfully and a live `model/list` returned GPT-6 Astra, GPT-5.6 Sol, Terra and Luna, and GPT-5.5 with their supported reasoning efforts. The bounded probe exited; no Codex coding turn or model response was started.
 
-## Uncommitted implementation inventory
+## Active v0.3 implementation inventory
 
-- `core/api/nodes.go`, new `telemetry.go`/`telemetry_test.go`: 100 ms dispatch cadence, one audio frame in flight until matching receipt, 10-second write deadline, connection failure logging.
-- `core/runtime/audio.go`, `audio_test.go`, `display_profile.go`: negotiated `levels-v2` receipt-based telemetry; older audio profile retained as a recognized advertisement but not streamed by the new runtime.
-- Manifest/generated Go protocol and Swift/C version metadata, plus `proto/schemas/envelope.json`: build 7 and `display.telemetry.ack` message type. A separate canonical receipt-body schema is not yet present.
-- ESP32 `main.c`, `display.c`, `display.h`, sdkconfig/defaults: centered artwork and left text, reference BLACKTAB initialization, separate TX lock, 10-second network timeout, audio receipts, queue/link diagnostics and temporary USB white/gray tests.
-- New `tests/test_desk_layout.py`; changed release checklist; new display/link debugging evidence.
-- Earlier untracked `docs/evidence/2026-09-08-soak-hour-1.md` is pre-existing evidence; preserve it separately. Run `git status --short` before staging anything; do not sweep all dirty files into a docs commit.
+- Checkpoint 1 documentation is in progress: the canonical spec header/ratification now says v0.3; the approved finalized HTML/metadata were copied exactly; the approved plan is saved at `docs/superpowers/plans/2026-09-09-v03-native-command-center.md`.
+- No runtime behavior has been changed yet on the v0.3 branch. The preserved build-7 transport state remains the starting point for test-first repair.
 
 ## Latest results and open failures
 
-- Software: full Go race suite, seven native tests (including live UDS), ESP-IDF build/host protocol tests and two actual-renderer pixel tests passed during build 7 work. Logs: `.runtime/flow-go-tests.log`, `flow-swift-tests.log`, `flow-build.log`. These are historical runs, not tests rerun by the handoff task.
+- Worktree baseline on 9 September: `make test`, Swift package tests, ESP-IDF/host firmware tests, actual-renderer pixel tests, release/schema checks, and installer tests passed. One Swift live-socket test was skipped because no development daemon was intentionally started. The initial firmware attempt failed only because the ignored ESP-IDF runtime was absent from the worktree; after linking the installed toolchain, the full gate passed.
 - **Connection issue NOT fixed.** Last build-7 physical capture, `.runtime/flow-acceptance.log`, reached 340 audio frames / 313 accepted, then `ZERO COMMAND QUEUE OVERFLOW`; firmware set socket/welcomed false and remained offline for the rest of that capture. At 12:33 IST, `zero doctor` reported the desk OFFLINE with last seen `2026-09-09T06:29:42.141Z`; the daemon log contains repeated `capability.invoke` write timeouts and closed-connection failures. The command commits locally and the connected-node loop polls pending display work every 100 ms, so the user-observed roughly 20-second pause/resume delay is evidence of broken link/retry/reconnect behavior, not the intended dispatch cadence. Do not claim the receipt window established stability.
 - **Display band unresolved, user says leave it.** The supplied photo shows a dark horizontal band through the header and into the background. White was clean; stationary gray retained the band with drawing paused. Full reference initialization did not remove it. Panel/cover/controller behavior is implicated; exact physical cause is not established.
 - The earlier desktop-attachment blocker has materially changed: this installed Codex now exposes a supported app-server transport that can reuse the existing ChatGPT login and list/start model-backed work for a custom frontend. End-to-end Project Zero thread handling, approvals, cancellation, tool isolation and voice transcription are not implemented or proven. Optional model parsing remains disabled in the current runtime.
@@ -41,4 +37,4 @@ For the future conversational layer, use the existing Codex ChatGPT login throug
 
 The last bounded serial capture is no longer an active tool session; no new collector was started for this handoff. The read-only Codex app-server/model-list probe exited normally. Production services were left running and user state unchanged. `git diff --check -- snapshot.md handoff.md` passed after documenting this review. Do not restart the paused hourly AI automation or obsolete soak collector.
 
-If the user asks to resume engineering: first inspect the preserved diff and current health. Separate the work into (1) restoring and instrumenting reliable sub-second focus-state delivery, (2) specifying and building the native cockpit plus compact menu companion, and (3) a bounded Codex app-server adapter with the agreed model routes. For connectivity, start with the observed command-queue overflow and how its failure path changes `connected` without closing/resetting the real WebSocket; review ACK traffic, dispatch bursts and flow-control invariants. Reproduce before another patch/flash. Keep the display band parked unless the user reopens it. See the full handoff for all remaining v0.2 gates.
+Continue checkpoint 1 with a documentation commit, then checkpoint 2 test-first. Start with one in-flight control invocation per node and real firmware WebSocket teardown/reset on overflow. Do not flash or alter production while developing. Keep the display band parked.
