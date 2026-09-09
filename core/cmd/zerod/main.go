@@ -37,7 +37,7 @@ func run() error {
 	local := flag.Bool("local-only", false, "Unix API only, no node identity or listener")
 	audio := flag.String("mac-audio", "", "signed Spotify-only audio level helper")
 	observer := flag.String("mac-observer", "", "absolute native Spotify helper path (opt-in)")
-	codexBinary := flag.String("codex", filepath.Join(home, "ProjectZero", "toolchains", "codex-"+codex.PinnedVersion, "codex"), "pinned Codex App Server executable")
+	codexBinary := flag.String("codex", filepath.Join(home, "Library", "Application Support", "ProjectZero", "toolchains", "codex-"+codex.PinnedVersion, "codex"), "pinned Codex App Server executable")
 	checkIdentity := flag.Bool("check-identity", false, "verify existing Keychain identity without starting a runtime")
 	flag.Parse()
 	if *checkIdentity {

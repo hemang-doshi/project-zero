@@ -88,7 +88,8 @@ def main():
   app_changed=True
   if app.exists():shutil.rmtree(app)
   staging.rename(app)
-  config={'Label':label,'ProgramArguments':[str(app/'Contents/MacOS/zerod'),'--data',str(data),'--listen',':7443','--mac-observer',str(app/'Contents/Helpers/Zero Observer.app/Contents/MacOS/ZeroMacObserve'),'--mac-audio',str(app/'Contents/Helpers/Zero Audio.app/Contents/MacOS/ZeroAudio')],'WorkingDirectory':str(data),'RunAtLoad':True,'KeepAlive':True,'ThrottleInterval':5,'Umask':0o077,'StandardOutPath':str(data/'daemon.log'),'StandardErrorPath':str(data/'daemon.log')}
+  codex=data/'toolchains/codex-0.153.4/codex'
+  config={'Label':label,'ProgramArguments':[str(app/'Contents/MacOS/zerod'),'--data',str(data),'--listen',':7443','--codex',str(codex),'--mac-observer',str(app/'Contents/Helpers/Zero Observer.app/Contents/MacOS/ZeroMacObserve'),'--mac-audio',str(app/'Contents/Helpers/Zero Audio.app/Contents/MacOS/ZeroAudio')],'WorkingDirectory':str(data),'RunAtLoad':True,'KeepAlive':True,'ThrottleInterval':5,'Umask':0o077,'StandardOutPath':str(data/'daemon.log'),'StandardErrorPath':str(data/'daemon.log')}
   with plist.open('wb') as f:plistlib.dump(config,f)
   os.chmod(plist,0o600);db_changed=True;bootstrap(domain,plist)
   healthy=False

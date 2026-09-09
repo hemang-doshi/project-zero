@@ -67,6 +67,67 @@ public enum MenuAction: CaseIterable, Equatable, Sendable {
 public enum AppLifecyclePolicy {
     public static let terminatesWhenLastWindowClosed = false
     public static let quitTerminatesDaemon = false
+
+    public static func requestsMainWindowWhenReopened(hasVisibleWindows: Bool) -> Bool {
+        !hasVisibleWindows
+    }
+}
+
+public struct CodexModelChoice: Equatable, Sendable {
+    public let model: String
+    public let reasoning: String
+
+    public init(model: String, reasoning: String) {
+        self.model = model
+        self.reasoning = reasoning
+    }
+}
+
+public enum ModelPreferenceNormalizer {
+    public static func normalize(
+        _ choice: CodexModelChoice,
+        models: [CodexModelSummary],
+        fallback: CodexModelChoice
+    ) -> CodexModelChoice {
+        let visible = models.filter { !$0.hidden }
+        if let selected = visible.first(where: { $0.model == choice.model }) {
+            return normalized(choice, for: selected)
+        }
+        if let fallbackModel = visible.first(where: { $0.model == fallback.model }) {
+            return normalized(fallback, for: fallbackModel)
+        }
+        guard let first = visible.first else { return fallback }
+        return normalized(
+            CodexModelChoice(model: first.model, reasoning: first.defaultReasoningEffort),
+            for: first
+        )
+    }
+
+    private static func normalized(_ choice: CodexModelChoice, for model: CodexModelSummary) -> CodexModelChoice {
+        let supported = model.supportedReasoningEfforts.map(\.reasoningEffort)
+        if supported.contains(choice.reasoning) { return choice }
+        let reasoning = supported.contains(model.defaultReasoningEffort)
+            ? model.defaultReasoningEffort
+            : supported.first ?? model.defaultReasoningEffort
+        return CodexModelChoice(model: model.model, reasoning: reasoning)
+    }
+}
+
+public enum InspectorContext: Equatable, Sendable {
+    case task, project, inbox, attention, skills, activity
+}
+
+public enum InspectorContextResolver {
+    public static func resolve(selection: String, projectIDs: Set<String>) -> InspectorContext {
+        if selection.hasPrefix("thread:") { return .task }
+        if projectIDs.contains(selection) { return .project }
+        switch selection {
+        case "attention": return .attention
+        case "skills": return .skills
+        case "activity": return .activity
+        default: return .inbox
+        }
+    }
 }
 
 public enum MenuBarLabelPresentation {

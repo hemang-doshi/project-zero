@@ -33,6 +33,8 @@ type CodexBinding struct {
 	ProjectID string `json:"project_id,omitempty"`
 	Root      string `json:"root"`
 	Workload  string `json:"workload"`
+	Model     string `json:"model,omitempty"`
+	Reasoning string `json:"reasoning,omitempty"`
 }
 
 func (r *Runtime) codexAction(ctx context.Context, tx *sql.Tx, q Request, response *Response) error {

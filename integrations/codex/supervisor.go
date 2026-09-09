@@ -296,12 +296,12 @@ func (s *Supervisor) ready() (*Bridge, error) {
 	return s.bridge, nil
 }
 
-func (s *Supervisor) ListThreads(ctx context.Context, archived bool, cursor string) (ThreadPage, error) {
+func (s *Supervisor) ListThreads(ctx context.Context, archived bool, cursor string, cwds []string) (ThreadPage, error) {
 	b, err := s.ready()
 	if err != nil {
 		return ThreadPage{}, err
 	}
-	return b.ListThreads(ctx, archived, cursor)
+	return b.ListThreads(ctx, archived, cursor, cwds)
 }
 func (s *Supervisor) ReadThread(ctx context.Context, id string) (Thread, error) {
 	b, err := s.ready()
@@ -330,36 +330,36 @@ func (s *Supervisor) CanMutate(thread Thread) bool {
 	return err == nil && b.CanMutate(thread)
 }
 
-func (s *Supervisor) StartThread(ctx context.Context, workload Workload, cwd string) (Thread, error) {
+func (s *Supervisor) StartThread(ctx context.Context, workload Workload, cwd string, selection ModelSelection) (Thread, error) {
 	b, err := s.ready()
 	if err != nil {
 		return Thread{}, err
 	}
-	thread, err := b.StartThread(ctx, workload, cwd)
+	thread, err := b.StartThread(ctx, workload, cwd, selection)
 	if err == nil {
 		_ = s.ClaimOwned(thread.ID, cwd)
 	}
 	return thread, err
 }
 
-func (s *Supervisor) ResumeThread(ctx context.Context, id string, workload Workload, cwd string) (Thread, error) {
+func (s *Supervisor) ResumeThread(ctx context.Context, id string, workload Workload, cwd string, selection ModelSelection) (Thread, error) {
 	b, err := s.ready()
 	if err != nil {
 		return Thread{}, err
 	}
-	thread, err := b.ResumeThread(ctx, id, workload, cwd)
+	thread, err := b.ResumeThread(ctx, id, workload, cwd, selection)
 	if err == nil {
 		_ = s.ClaimOwned(id, cwd)
 	}
 	return thread, err
 }
 
-func (s *Supervisor) StartTurn(ctx context.Context, threadID, prompt, commandID string, workload Workload, schema any) (StartedTurn, error) {
+func (s *Supervisor) StartTurn(ctx context.Context, threadID, prompt, commandID string, workload Workload, selection ModelSelection, schema any) (StartedTurn, error) {
 	b, err := s.ready()
 	if err != nil {
 		return StartedTurn{}, err
 	}
-	return b.StartTurn(ctx, threadID, prompt, commandID, workload, schema)
+	return b.StartTurn(ctx, threadID, prompt, commandID, workload, selection, schema)
 }
 
 func (s *Supervisor) SteerTurn(ctx context.Context, threadID, turnID, prompt, commandID string) error {

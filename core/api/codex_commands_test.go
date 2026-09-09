@@ -20,6 +20,8 @@ type recordingCodex struct {
 	threadCalls   int
 	turnCalls     int
 	approvalCalls int
+	threadModel   codexbridge.ModelSelection
+	turnModel     codexbridge.ModelSelection
 }
 
 type skillCodex struct {
@@ -38,13 +40,13 @@ func (f *resumableCodex) ReadThread(context.Context, string) (codexbridge.Thread
 	return f.thread, nil
 }
 
-func (f *resumableCodex) ResumeThread(_ context.Context, threadID string, _ codexbridge.Workload, root string) (codexbridge.Thread, error) {
+func (f *resumableCodex) ResumeThread(_ context.Context, threadID string, _ codexbridge.Workload, root string, _ codexbridge.ModelSelection) (codexbridge.Thread, error) {
 	f.resumeCalls++
 	f.thread.ID, f.thread.Cwd = threadID, root
 	return f.thread, nil
 }
 
-func (f *skillCodex) StartTurn(context.Context, string, string, string, codexbridge.Workload, any) (codexbridge.StartedTurn, error) {
+func (f *skillCodex) StartTurn(context.Context, string, string, string, codexbridge.Workload, codexbridge.ModelSelection, any) (codexbridge.StartedTurn, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.turn++
@@ -229,17 +231,47 @@ func waitSkillStatus(t *testing.T, r *runtime.Runtime, id, status string) runtim
 	t.Fatalf("skill candidate status = %s, want %s", candidate.Status, status)
 	return candidate
 }
-func (f *recordingCodex) StartThread(_ context.Context, workload codexbridge.Workload, root string) (codexbridge.Thread, error) {
+func (f *recordingCodex) StartThread(_ context.Context, workload codexbridge.Workload, root string, selection codexbridge.ModelSelection) (codexbridge.Thread, error) {
 	f.mu.Lock()
 	f.threadCalls++
+	f.threadModel = selection
 	f.mu.Unlock()
 	return codexbridge.Thread{ID: "owned-thread", Cwd: root, Status: codexbridge.ThreadStatus{Type: "idle"}}, nil
 }
-func (f *recordingCodex) StartTurn(context.Context, string, string, string, codexbridge.Workload, any) (codexbridge.StartedTurn, error) {
+func (f *recordingCodex) StartTurn(_ context.Context, _, _, _ string, _ codexbridge.Workload, selection codexbridge.ModelSelection, _ any) (codexbridge.StartedTurn, error) {
 	f.mu.Lock()
 	f.turnCalls++
+	f.turnModel = selection
 	f.mu.Unlock()
 	return codexbridge.StartedTurn{ID: "turn-1"}, nil
+}
+
+func TestConfiguredExecutionModelAndReasoningReachCodex(t *testing.T) {
+	data := t.TempDir()
+	repo := filepath.Join(data, "repo")
+	if err := os.MkdirAll(filepath.Join(repo, ".git"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	r, err := runtime.Open(filepath.Join(data, "zero.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	executeAPICommand(t, r, "project-model", "projects.add", map[string]any{"id": "zero", "name": "Zero", "path": repo})
+	provider := &recordingCodex{}
+	dispatcher := newCodexDispatcher(context.Background(), r, provider, data)
+	start := executeAPICommand(t, r, "start-model", "codex.thread.start", map[string]any{"project_id": "zero", "workload": "sol_coding", "model": "gpt-6-astra", "reasoning": "high"})
+	dispatcher.Submit(start)
+	waitCodexOperation(t, r, start.ID, runtime.CodexSucceeded)
+	turn := executeAPICommand(t, r, "turn-model", "codex.turn.start", map[string]any{"thread_id": "owned-thread", "prompt": "fix it", "workload": "sol_coding", "project_id": "zero", "confirmed": true, "origin": "typed", "model": "gpt-6-astra", "reasoning": "high"})
+	dispatcher.Submit(turn)
+	waitCodexOperation(t, r, turn.ID, runtime.CodexSucceeded)
+	provider.mu.Lock()
+	defer provider.mu.Unlock()
+	want := (codexbridge.ModelSelection{Model: "gpt-6-astra", Effort: "high"})
+	if provider.threadModel != want || provider.turnModel != want {
+		t.Fatalf("selection thread=%#v turn=%#v want=%#v", provider.threadModel, provider.turnModel, want)
+	}
 }
 
 func TestCodexDispatcherAcquiresThreadStartOnlyOnce(t *testing.T) {

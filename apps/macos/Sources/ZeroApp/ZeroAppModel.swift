@@ -20,6 +20,10 @@ final class ZeroAppModel: ObservableObject {
     @Published private(set) var voiceDownloadProgress: Double?
     @Published private(set) var voiceCapturing = false
     @Published private(set) var threadDetail: CodexThreadDetail?
+    @Published private(set) var conversationModel: String
+    @Published private(set) var conversationReasoning: String
+    @Published private(set) var executionModel: String
+    @Published private(set) var executionReasoning: String
 
     let socketPath: String
     private let client: ZeroAPIClient
@@ -40,6 +44,11 @@ final class ZeroAppModel: ObservableObject {
     }
 
     init() {
+        let defaults = UserDefaults.standard
+        conversationModel = defaults.string(forKey: "codex.conversation.model") ?? "gpt-5.6-luna"
+        conversationReasoning = defaults.string(forKey: "codex.conversation.reasoning") ?? "medium"
+        executionModel = defaults.string(forKey: "codex.execution.model") ?? "gpt-5.6-sol"
+        executionReasoning = defaults.string(forKey: "codex.execution.reasoning") ?? "medium"
         let transcriber = LocalVoiceTranscriber()
         voiceTranscriber = transcriber
         voiceCapture = PushToTalkCapture(transcriber: transcriber)
@@ -86,6 +95,16 @@ final class ZeroAppModel: ObservableObject {
     var skillSuggestions: [SkillCandidateDTO] { snapshot?.skillSuggestions ?? [] }
     var actionableSkills: [SkillCandidateDTO] { skillSuggestions.filter { $0.status == "SUGGESTED" || $0.status == "READY" } }
     var threads: [CodexThreadSummary] { snapshot?.codex.threads ?? [] }
+    var availableModels: [CodexModelSummary] {
+        (snapshot?.codex.models ?? []).filter { !$0.hidden }
+    }
+    var inspectorContext: InspectorContext {
+        InspectorContextResolver.resolve(selection: selectedSidebarID, projectIDs: Set(projects.map(\.id)))
+    }
+    var selectedProject: ProjectSummary? {
+        guard let selectedProjectID else { return nil }
+        return projects.first { $0.id == selectedProjectID }
+    }
     var selectedThread: CodexThreadSummary? {
         guard selectedSidebarID.hasPrefix("thread:") else { return nil }
         return threads.first { "thread:\($0.id)" == selectedSidebarID }
@@ -97,6 +116,42 @@ final class ZeroAppModel: ObservableObject {
     }
     var deskState: String { snapshot?.nodes.first?.status ?? "OFFLINE" }
     var isDevelopmentProfile: Bool { !socketPath.hasSuffix("/Library/Application Support/ProjectZero/zero.sock") }
+
+    func reasoningOptions(for model: String) -> [String] {
+        availableModels.first(where: { $0.model == model })?.supportedReasoningEfforts.map(\.reasoningEffort) ?? []
+    }
+
+    func displayName(for model: String) -> String {
+        availableModels.first(where: { $0.model == model })?.displayName ?? model
+    }
+
+    func selectConversationModel(_ value: String) {
+        let choice = normalizedChoice(model: value, reasoning: conversationReasoning, fallbackModel: "gpt-5.6-luna")
+        conversationModel = choice.model
+        conversationReasoning = choice.reasoning
+        persistModelPreferences()
+    }
+
+    func selectConversationReasoning(_ value: String) {
+        let choice = normalizedChoice(model: conversationModel, reasoning: value, fallbackModel: "gpt-5.6-luna")
+        conversationModel = choice.model
+        conversationReasoning = choice.reasoning
+        persistModelPreferences()
+    }
+
+    func selectExecutionModel(_ value: String) {
+        let choice = normalizedChoice(model: value, reasoning: executionReasoning, fallbackModel: "gpt-5.6-sol")
+        executionModel = choice.model
+        executionReasoning = choice.reasoning
+        persistModelPreferences()
+    }
+
+    func selectExecutionReasoning(_ value: String) {
+        let choice = normalizedChoice(model: executionModel, reasoning: value, fallbackModel: "gpt-5.6-sol")
+        executionModel = choice.model
+        executionReasoning = choice.reasoning
+        persistModelPreferences()
+    }
 
     func loadSelectedThread() async {
         guard let thread = selectedThread else {
@@ -331,14 +386,18 @@ final class ZeroAppModel: ObservableObject {
             return
         }
         let threadCommand = UUID()
-        var threadBody: [String: JSONValue] = ["project_id": .string(projectID), "workload": .string("sol_coding")]
+        var threadBody: [String: JSONValue] = [
+            "project_id": .string(projectID), "workload": .string("sol_coding"),
+            "model": .string(executionModel), "reasoning": .string(executionReasoning)
+        ]
         if case .resume(let existingID) = action { threadBody["thread_id"] = .string(existingID) }
         guard await command("codex.thread.start", body: threadBody, id: threadCommand) else { return }
         guard let thread = await completedOperation(threadCommand), case .object(let result)? = thread.result, case .string(let threadID)? = result["thread_id"] else { return }
         let turnCommand = UUID()
         guard await command("codex.turn.start", body: [
             "thread_id": .string(threadID), "prompt": .string(prompt), "workload": .string("sol_coding"),
-            "project_id": .string(projectID), "confirmed": .bool(true), "origin": .string("typed")
+            "project_id": .string(projectID), "confirmed": .bool(true), "origin": .string("typed"),
+            "model": .string(executionModel), "reasoning": .string(executionReasoning)
         ], id: turnCommand) else { return }
         if await completedOperation(turnCommand) != nil {
             composer = ""
@@ -403,9 +462,36 @@ final class ZeroAppModel: ObservableObject {
     private func hydrate() async throws {
         let value = try await client.snapshot()
         snapshot = value
+        normalizeModelPreferences()
         cursor = value.cursor
         deliveryState = value.deliveries.first?.value.state
         deliveryObservedAt = Date()
         connected = true
+    }
+
+    private func normalizedChoice(model: String, reasoning: String, fallbackModel: String) -> CodexModelChoice {
+        ModelPreferenceNormalizer.normalize(
+            CodexModelChoice(model: model, reasoning: reasoning),
+            models: availableModels,
+            fallback: CodexModelChoice(model: fallbackModel, reasoning: "medium")
+        )
+    }
+
+    private func normalizeModelPreferences() {
+        let conversation = normalizedChoice(model: conversationModel, reasoning: conversationReasoning, fallbackModel: "gpt-5.6-luna")
+        let execution = normalizedChoice(model: executionModel, reasoning: executionReasoning, fallbackModel: "gpt-5.6-sol")
+        conversationModel = conversation.model
+        conversationReasoning = conversation.reasoning
+        executionModel = execution.model
+        executionReasoning = execution.reasoning
+        persistModelPreferences()
+    }
+
+    private func persistModelPreferences() {
+        let defaults = UserDefaults.standard
+        defaults.set(conversationModel, forKey: "codex.conversation.model")
+        defaults.set(conversationReasoning, forKey: "codex.conversation.reasoning")
+        defaults.set(executionModel, forKey: "codex.execution.model")
+        defaults.set(executionReasoning, forKey: "codex.execution.reasoning")
     }
 }

@@ -89,11 +89,11 @@ func registerUIRoutes(mux *http.ServeMux, r *runtime.Runtime, hub *updates.Hub, 
 				codexState.Usage = state.Status.Usage
 			}
 			if state.Running {
-				page, listErr := codex.ListThreads(q.Context(), false, "")
+				threads, listErr := listVisibleCodexThreads(q.Context(), codex, projects)
 				if listErr != nil {
 					codexState.Error = listErr.Error()
 				} else {
-					codexState.Threads = groupCodexThreads(page.Data, projects, codex)
+					codexState.Threads = groupCodexThreads(threads, projects, codex)
 				}
 			}
 		}

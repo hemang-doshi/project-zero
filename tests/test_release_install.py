@@ -1,7 +1,25 @@
-import importlib.util,tempfile,unittest,sqlite3
+import importlib.util,tempfile,unittest,sqlite3,plistlib
 from pathlib import Path
 spec=importlib.util.spec_from_file_location('install',Path(__file__).parents[1]/'tools/install-release.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
 class InstallTest(unittest.TestCase):
+ def test_upgrade_launches_daemon_with_pinned_codex_app_server(self):
+  from unittest.mock import patch
+  from types import SimpleNamespace
+  import sys
+  with tempfile.TemporaryDirectory() as d:
+   home=Path(d);data=home/'Library/Application Support/ProjectZero';data.mkdir(parents=True)
+   src=home/'source.app';(src/'Contents/MacOS').mkdir(parents=True)
+   for n in ['zero','zerod','ZeroApp']:(src/'Contents/MacOS'/n).write_text('new')
+   def fake(args,check=True):
+    args=[str(x) for x in args]
+    if 'print' in args:return SimpleNamespace(returncode=1,stdout='')
+    return SimpleNamespace(returncode=0,stdout='')
+   with patch.object(Path,'home',return_value=home),patch.object(m,'run',side_effect=fake),patch.object(m,'bootstrap'),patch.object(sys,'argv',['install','upgrade','--source',str(src)]):
+    m.main()
+   config=plistlib.loads((home/'Library/LaunchAgents/dev.projectzero.zerod.plist').read_bytes())
+   codex=home/'Library/Application Support/ProjectZero/toolchains/codex-0.153.4/codex'
+   self.assertIn('--codex',config['ProgramArguments'])
+   self.assertIn(str(codex),config['ProgramArguments'])
  def test_backup_includes_wal_commits(self):
   with tempfile.TemporaryDirectory() as d:
    p=Path(d);c=sqlite3.connect(p/'source.db');c.execute('pragma journal_mode=wal');c.execute('create table value(x)');c.execute('insert into value values (42)');c.commit();m.backup_database(p/'source.db',p/'backup.db');b=sqlite3.connect(p/'backup.db');self.assertEqual(b.execute('select x from value').fetchone()[0],42);b.close();c.close()

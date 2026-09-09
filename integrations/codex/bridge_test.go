@@ -33,25 +33,27 @@ func (f *fakeRPC) Call(_ context.Context, method string, params any, out any) er
 
 func TestSolStartAndTurnUseExactWorkspaceBoundary(t *testing.T) {
 	fake := &fakeRPC{responses: map[string]json.RawMessage{
-		"thread/start": json.RawMessage(`{"thread":{"id":"owned","name":null,"preview":"","cwd":"/repo","status":{"type":"idle"},"createdAt":1,"updatedAt":1},"model":"gpt-5.6-sol","modelProvider":"openai","cwd":"/repo","approvalPolicy":"on-request","approvalsReviewer":"user","sandbox":{"type":"workspaceWrite","writableRoots":["/repo"],"networkAccess":false}}`),
+		"thread/start": json.RawMessage(`{"thread":{"id":"owned","name":null,"preview":"","cwd":"/repo","status":{"type":"idle"},"createdAt":1,"updatedAt":1},"model":"gpt-6-astra","modelProvider":"openai","cwd":"/repo","approvalPolicy":"on-request","approvalsReviewer":"user","sandbox":{"type":"workspaceWrite","writableRoots":["/repo"],"networkAccess":false}}`),
 		"turn/start":   json.RawMessage(`{"turn":{"id":"turn-1","items":[],"status":"inProgress","error":null}}`),
 	}}
 	bridge := NewBridge(fake)
-	bridge.state = Status{Authentication: "chatgpt", SolAvailable: true, LunaAvailable: true}
-	thread, err := bridge.StartThread(context.Background(), SolCoding, "/repo")
+	bridge.state = Status{Authentication: "chatgpt", SolAvailable: true, LunaAvailable: true, Models: []Model{{Model: "gpt-6-astra", SupportedReasoningEfforts: []ReasoningOption{{ReasoningEffort: "high"}}}}}
+	selection := ModelSelection{Model: "gpt-6-astra", Effort: "high"}
+	thread, err := bridge.StartThread(context.Background(), SolCoding, "/repo", selection)
 	if err != nil || thread.ID != "owned" || !bridge.CanMutate(thread) {
 		t.Fatalf("start: %#v %v", thread, err)
 	}
-	if _, err = bridge.StartTurn(context.Background(), thread.ID, "fix it", "command-1", SolCoding, nil); err != nil {
+	if _, err = bridge.StartTurn(context.Background(), thread.ID, "fix it", "command-1", SolCoding, selection, nil); err != nil {
 		t.Fatal(err)
 	}
 	start := fake.params["thread/start"][0]
-	if start["model"] != SolModel || start["sandbox"] != "workspace-write" || start["allowProviderModelFallback"] != false || start["approvalPolicy"] != "on-request" {
+	config := start["config"].(map[string]any)
+	if start["model"] != "gpt-6-astra" || config["model_reasoning_effort"] != "high" || start["sandbox"] != "workspace-write" || start["allowProviderModelFallback"] != false || start["approvalPolicy"] != "on-request" {
 		t.Fatalf("unsafe Sol thread params: %#v", start)
 	}
 	turn := fake.params["turn/start"][0]
 	policy := turn["sandboxPolicy"].(map[string]any)
-	if turn["model"] != SolModel || turn["effort"] != MediumEffort || policy["networkAccess"] != false || policy["type"] != "workspaceWrite" {
+	if turn["model"] != "gpt-6-astra" || turn["effort"] != "high" || policy["networkAccess"] != false || policy["type"] != "workspaceWrite" {
 		t.Fatalf("unsafe Sol turn params: %#v", turn)
 	}
 }
@@ -62,12 +64,12 @@ func TestLunaClassifierHasNoToolsContextOrWorkspace(t *testing.T) {
 		"turn/start":   json.RawMessage(`{"turn":{"id":"turn-luna","items":[],"status":"inProgress","error":null}}`),
 	}}
 	bridge := NewBridge(fake)
-	bridge.state = Status{Authentication: "chatgpt", SolAvailable: true, LunaAvailable: true}
-	thread, err := bridge.StartThread(context.Background(), LunaClassifier, "/private/empty")
+	bridge.state = Status{Authentication: "chatgpt", SolAvailable: true, LunaAvailable: true, Models: []Model{{Model: LunaModel, SupportedReasoningEfforts: []ReasoningOption{{ReasoningEffort: MediumEffort}}}}}
+	thread, err := bridge.StartThread(context.Background(), LunaClassifier, "/private/empty", ModelSelection{Model: "gpt-6-astra", Effort: "ultra"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = bridge.StartTurn(context.Background(), thread.ID, "unknown input", "command-2", LunaClassifier, RouteDecisionSchema()); err != nil {
+	if _, err = bridge.StartTurn(context.Background(), thread.ID, "unknown input", "command-2", LunaClassifier, ModelSelection{Model: "gpt-6-astra", Effort: "ultra"}, RouteDecisionSchema()); err != nil {
 		t.Fatal(err)
 	}
 	start := fake.params["thread/start"][0]
@@ -83,6 +85,23 @@ func TestLunaClassifierHasNoToolsContextOrWorkspace(t *testing.T) {
 	policy := turn["sandboxPolicy"].(map[string]any)
 	if policy["type"] != "readOnly" || policy["networkAccess"] != false || turn["additionalContext"] != nil {
 		t.Fatalf("unsafe Luna turn params: %#v", turn)
+	}
+}
+
+func TestExecutionSelectionRejectsUnavailableHiddenOrUnsupportedModels(t *testing.T) {
+	bridge := NewBridge(&fakeRPC{})
+	bridge.state = Status{Authentication: "chatgpt", Models: []Model{
+		{Model: "visible", SupportedReasoningEfforts: []ReasoningOption{{ReasoningEffort: "medium"}}},
+		{Model: "hidden", Hidden: true, SupportedReasoningEfforts: []ReasoningOption{{ReasoningEffort: "medium"}}},
+	}}
+	for _, selection := range []ModelSelection{
+		{Model: "missing", Effort: "medium"},
+		{Model: "hidden", Effort: "medium"},
+		{Model: "visible", Effort: "ultra"},
+	} {
+		if _, _, _, err := bridge.workloadSettings(SolCoding, selection); err == nil {
+			t.Fatalf("unsupported selection accepted: %#v", selection)
+		}
 	}
 }
 func (f *fakeRPC) Notify(method string, _ any) error { f.notes = append(f.notes, method); return nil }
@@ -134,12 +153,15 @@ func TestThreadPagesAreBoundedAndExternalActiveIsReadOnly(t *testing.T) {
 		"thread/items/list": json.RawMessage(`{"data":[{"threadId":"external","turnId":"u","item":{"type":"futureItem"}}],"nextCursor":null}`),
 	}}
 	bridge := NewBridge(fake)
-	page, err := bridge.ListThreads(context.Background(), false, "")
+	page, err := bridge.ListThreads(context.Background(), false, "", []string{"/repo"})
 	if err != nil || len(page.Data) != 1 || page.NextCursor != "next" {
 		t.Fatalf("page: %+v %v", page, err)
 	}
 	if bridge.CanMutate(page.Data[0]) {
 		t.Fatal("externally active thread became mutable")
+	}
+	if cwd, ok := fake.params["thread/list"][0]["cwd"].([]any); !ok || len(cwd) != 1 || cwd[0] != "/repo" {
+		t.Fatalf("thread cwd filter missing: %#v", fake.params["thread/list"][0])
 	}
 	if _, err = bridge.ListTurns(context.Background(), "external", ""); err != nil {
 		t.Fatal(err)

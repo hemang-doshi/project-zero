@@ -7,24 +7,24 @@ struct CommandCenterView: View {
     @AppStorage("appearance") private var appearance = "dark"
 
     var body: some View {
-        HStack(spacing: 0) {
+        NavigationSplitView {
             ProjectSidebar(model: model)
-                .frame(width: DesignTokens.sidebarWidth)
-            Divider()
+                .navigationSplitViewColumnWidth(min: 200, ideal: DesignTokens.sidebarWidth, max: 340)
+        } detail: {
             VStack(spacing: 0) {
                 FocusStrip(model: model)
                 Divider()
                 ConversationWorkspace(model: model)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if model.inspectorVisible {
-                Divider()
+            .inspector(isPresented: $model.inspectorVisible) {
                 TaskInspector(model: model)
-                    .frame(width: DesignTokens.inspectorWidth)
+                    .inspectorColumnWidth(min: 260, ideal: DesignTokens.inspectorWidth, max: 420)
             }
         }
+        .navigationSplitViewStyle(.balanced)
         .background(DesignTokens.background)
-        .frame(minWidth: 900, minHeight: 620)
+        .frame(minWidth: 680, minHeight: 560)
         .preferredColorScheme(appearance == "light" ? .light : appearance == "system" ? nil : .dark)
         .toolbar {
             ToolbarItemGroup {
@@ -44,10 +44,8 @@ struct CommandCenterView: View {
 
 private struct ProjectSidebar: View {
     @ObservedObject var model: ZeroAppModel
-
-    var groups: [SidebarGroup] {
-        SidebarGrouper.groups(projects: model.projects, threads: model.threads, attentionCount: model.approvals.count + model.actionableSkills.count)
-    }
+    @Environment(\.openSettings) private var openSettings
+    @State private var collapsedProjects: Set<String> = []
 
     var body: some View {
         VStack(spacing: 0) {
@@ -63,39 +61,58 @@ private struct ProjectSidebar: View {
             .padding(12)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
-                    ForEach(groups) { group in
-                        Text(group.title)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(DesignTokens.textTertiary)
-                            .padding(.top, 12)
-                            .padding(.horizontal, 10)
-                        ForEach(group.items) { item in
-                            Button { model.selectedSidebarID = item.id } label: {
-                                HStack(spacing: 9) {
-                                    Image(systemName: icon(for: item.id)).frame(width: 16)
+                    sectionLabel("PERSONAL")
+                    sidebarButton(id: "inbox", title: "Inbox", subtitle: "General conversation", icon: "tray")
+                    sidebarButton(
+                        id: "attention", title: "Needs attention", subtitle: nil, icon: "exclamationmark.circle",
+                        badge: model.approvals.count + model.actionableSkills.count
+                    )
+                    ForEach(sortedThreads(model.threads.filter(\.inbox))) { thread in
+                        threadButton(thread, indentation: 17)
+                    }
+
+                    sectionLabel("PROJECTS")
+                    ForEach(model.projects.filter { !$0.removed }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) { project in
+                        DisclosureGroup(isExpanded: projectExpansion(project.id)) {
+                            let projectThreads = sortedThreads(model.threads.filter { $0.projectID == project.id })
+                            if projectThreads.isEmpty {
+                                Text("No Codex tasks")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .padding(.leading, 35)
+                                    .padding(.vertical, 5)
+                            } else {
+                                ForEach(projectThreads) { thread in threadButton(thread, indentation: 17) }
+                            }
+                        } label: {
+                            Button { model.selectedSidebarID = project.id } label: {
+                                HStack(spacing: 8) {
+                                    Image(systemName: "folder").frame(width: 16)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(item.title).lineLimit(1)
-                                        if let subtitle = item.subtitle {
-                                            Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                        }
+                                        Text(project.name).lineLimit(1)
+                                        Text("\(model.threads.filter { $0.projectID == project.id }.count) Codex tasks")
+                                            .font(.caption2).foregroundStyle(.secondary)
                                     }
                                     Spacer()
-                                    if let badge = item.badge { Text("\(badge)").font(.caption2.monospacedDigit()).padding(.horizontal, 6).padding(.vertical, 2).background(.quaternary, in: Capsule()) }
                                 }
                                 .contentShape(Rectangle())
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 7)
-                                .background(model.selectedSidebarID == item.id ? DesignTokens.surfaceRaised : .clear, in: RoundedRectangle(cornerRadius: 6))
+                                .padding(.vertical, 5)
+                                .background(model.selectedSidebarID == project.id ? DesignTokens.surfaceRaised : .clear, in: RoundedRectangle(cornerRadius: 6))
                             }
                             .buttonStyle(.plain)
                         }
+                        .padding(.horizontal, 9)
                     }
+
+                    sectionLabel("LIBRARY")
+                    sidebarButton(id: "skills", title: "Skills", subtitle: "Evidence-led improvements", icon: "diamond")
+                    sidebarButton(id: "activity", title: "Activity", subtitle: nil, icon: "list.bullet.rectangle")
                 }
                 .padding(.horizontal, 6)
             }
             Spacer(minLength: 0)
             Divider()
-            Button { NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) } label: {
+            Button { openSettings() } label: {
                 Label("Settings", systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
@@ -106,14 +123,67 @@ private struct ProjectSidebar: View {
         .accessibilityLabel("Project navigation")
     }
 
-    private func icon(for id: String) -> String {
-        switch id {
-        case "inbox": "tray"
-        case "attention": "exclamationmark.circle"
-        case "skills": "diamond"
-        case "activity": "list.bullet.rectangle"
-        default: "folder"
+    private func sectionLabel(_ title: String) -> some View {
+        Text(title)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(DesignTokens.textTertiary)
+            .padding(.top, 12)
+            .padding(.horizontal, 10)
+    }
+
+    private func sortedThreads(_ threads: [CodexThreadSummary]) -> [CodexThreadSummary] {
+        threads.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    private func projectExpansion(_ projectID: String) -> Binding<Bool> {
+        Binding(
+            get: { !collapsedProjects.contains(projectID) },
+            set: { expanded in
+                if expanded { collapsedProjects.remove(projectID) }
+                else { collapsedProjects.insert(projectID) }
+            }
+        )
+    }
+
+    private func threadButton(_ thread: CodexThreadSummary, indentation: CGFloat) -> some View {
+        sidebarButton(
+            id: "thread:\(thread.id)",
+            title: thread.name ?? (thread.preview.isEmpty ? "Untitled task" : thread.preview),
+            subtitle: thread.readOnly ? "Read-only · \(thread.status.type)" : thread.status.type,
+            icon: thread.status.type == "active" ? "circle.fill" : "number",
+            indentation: indentation
+        )
+    }
+
+    private func sidebarButton(
+        id: String,
+        title: String,
+        subtitle: String?,
+        icon: String,
+        badge: Int = 0,
+        indentation: CGFloat = 0
+    ) -> some View {
+        Button { model.selectedSidebarID = id } label: {
+            HStack(spacing: 9) {
+                Image(systemName: icon).frame(width: 16)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).lineLimit(1)
+                    if let subtitle {
+                        Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer()
+                if badge > 0 {
+                    Text("\(badge)").font(.caption2.monospacedDigit()).padding(.horizontal, 6).padding(.vertical, 2).background(.quaternary, in: Capsule())
+                }
+            }
+            .contentShape(Rectangle())
+            .padding(.leading, 9 + indentation)
+            .padding(.trailing, 9)
+            .padding(.vertical, 7)
+            .background(model.selectedSidebarID == id ? DesignTokens.surfaceRaised : .clear, in: RoundedRectangle(cornerRadius: 6))
         }
+        .buttonStyle(.plain)
     }
 }
 
@@ -325,7 +395,8 @@ private struct CodingProposalCard: View {
             HStack { Text("CODING PROPOSAL").font(.caption2.monospaced().weight(.semibold)).foregroundStyle(DesignTokens.cyan); Spacer(); Text("Review before dispatch").font(.caption).foregroundStyle(.secondary) }
             Text(prompt).font(.callout).textSelection(.enabled)
             HStack {
-                Text("GPT-5.6 SOL · MEDIUM · WORKSPACE WRITE").font(.caption2.monospaced()).foregroundStyle(.secondary)
+                Text("\(model.displayName(for: model.executionModel).uppercased()) · \(model.executionReasoning.uppercased()) · WORKSPACE WRITE")
+                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
                 Spacer()
                 Button("Dismiss") { model.dismissProposal() }
                 Button("Continue task") { Task { await model.confirmProposal() } }.buttonStyle(.borderedProminent)
@@ -362,7 +433,8 @@ private struct Composer: View {
                 .accessibilityLabel("Ask Zero")
             HStack {
                 Label(model.focus?.project ?? "Inbox", systemImage: "folder").font(.caption)
-                Text("AUTO · Luna → Sol").font(.caption.monospaced()).foregroundStyle(DesignTokens.cyan)
+                Text("AUTO · Luna intent → \(model.displayName(for: model.executionModel))")
+                    .font(.caption.monospaced()).foregroundStyle(DesignTokens.cyan).lineLimit(1)
                 Spacer()
                 Text("Hold ⌥Space to talk").font(.caption2).foregroundStyle(.secondary)
                 Button { Task { await model.toggleVoiceButton() } } label: { Image(systemName: model.voiceCapturing ? "stop.fill" : "mic") }
@@ -382,66 +454,30 @@ private struct Composer: View {
 
 private struct TaskInspector: View {
     @ObservedObject var model: ZeroAppModel
+    @State private var taskTab = "Overview"
+    @State private var skillTab = "Evidence"
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Text("Inspector").font(.headline); Spacer(); Button { model.inspectorVisible = false } label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel("Close inspector") }
+            HStack { Text(inspectorTitle).font(.headline); Spacer(); Button { model.inspectorVisible = false } label: { Image(systemName: "xmark") }.buttonStyle(.plain).accessibilityLabel("Close inspector") }
                 .padding(13)
             Divider()
+            if model.inspectorContext == .task {
+                Picker("Task details", selection: $taskTab) {
+                    ForEach(["Overview", "Changes", "Activity"], id: \.self, content: Text.init)
+                }
+                .pickerStyle(.segmented)
+                .padding(10)
+            } else if model.inspectorContext == .skills {
+                Picker("Skill details", selection: $skillTab) {
+                    ForEach(["Evidence", "Benchmark", "Lineage"], id: \.self, content: Text.init)
+                }
+                .pickerStyle(.segmented)
+                .padding(10)
+            }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    InspectorSection(title: "EXECUTION") {
-                        LabeledContent("State", value: model.selectedThread?.status.type.uppercased() ?? "LOCAL")
-                        LabeledContent("Model", value: model.selectedThread?.model ?? "Deterministic / Luna → Sol")
-                        LabeledContent("Reasoning", value: model.selectedThread?.reasoningEffort?.capitalized ?? "Medium")
-                        LabeledContent("Project", value: model.projects.first(where: { $0.id == model.selectedProjectID })?.name ?? "Inbox")
-                        LabeledContent("Authentication", value: model.snapshot?.codex.authentication.uppercased() ?? "UNAVAILABLE")
-                        LabeledContent("API key", value: "No API key")
-                    }
-                    InspectorSection(title: "DELIVERY") {
-                        LabeledContent("Desk", value: model.deskState)
-                        LabeledContent("State", value: model.deliveryState?.uppercased() ?? "NONE")
-                    }
-                    if let thread = model.selectedThread, thread.status.type == "active", !thread.readOnly {
-                        InspectorSection(title: "CONTROL") {
-                            Button("Interrupt task", role: .destructive) { Task { await model.interruptSelectedTask() } }
-                        }
-                    }
-                    InspectorSection(title: "APPROVALS") {
-                        if model.approvals.isEmpty { Text("Nothing waiting").foregroundStyle(.secondary) }
-                        ForEach(model.approvals) { approval in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(approval.capability ?? approval.method ?? "Codex approval").font(.callout.weight(.semibold))
-                                Text(approval.node ?? approval.summary ?? "Review required").font(.caption).foregroundStyle(.secondary)
-                                HStack {
-                                    Button("Approve") { Task { await model.respond(to: approval, approve: true) } }
-                                    Button("Deny") { Task { await model.respond(to: approval, approve: false) } }
-                                }
-                            }
-                        }
-                    }
-                    InspectorSection(title: "SKILL EVOLUTION") {
-                        if model.skillSuggestions.isEmpty { Text("No eligible suggestions").foregroundStyle(.secondary) }
-                        ForEach(model.skillSuggestions) { candidate in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(candidate.skill).font(.callout.weight(.semibold))
-                                Text("\(candidate.status) · \(candidate.evidenceIDs.count) evidence refs").font(.caption).foregroundStyle(.secondary)
-                                HStack {
-                                    if candidate.status == "SUGGESTED" {
-                                        Button("Approve run") { Task { await model.startEvolution(candidate) } }
-                                        Button("Reject") { Task { await model.reject(candidate) } }
-                                    } else if candidate.status == "READY" {
-                                        Button("Activate") { Task { await model.activate(candidate) } }
-                                        Button("Reject") { Task { await model.reject(candidate) } }
-                                    } else if candidate.status == "ACTIVE" {
-                                        Button("Rollback") { Task { await model.rollback(candidate) } }
-                                        Button("Promote globally") { Task { await model.promoteGlobal(candidate) } }
-                                    } else if candidate.status == "RUNNING" {
-                                        Button("Cancel run") { Task { await model.cancelEvolution(candidate) } }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    inspectorContent
                     if model.error.contains("not confirmed") { Button("Retry pending action") { Task { await model.retryPending() } } }
                 }
                 .padding(13)
@@ -450,6 +486,183 @@ private struct TaskInspector: View {
         .background(DesignTokens.sidebar)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Task inspector")
+    }
+
+    private var inspectorTitle: String {
+        switch model.inspectorContext {
+        case .task: "Task inspector"
+        case .project: "Project inspector"
+        case .inbox: "Inbox inspector"
+        case .attention: "Attention inspector"
+        case .skills: "Candidate inspector"
+        case .activity: "Activity inspector"
+        }
+    }
+
+    @ViewBuilder private var inspectorContent: some View {
+        switch model.inspectorContext {
+        case .task: taskContent
+        case .project: projectContent
+        case .inbox: inboxContent
+        case .attention: approvalsContent
+        case .skills: skillContent
+        case .activity: deliveryContent
+        }
+    }
+
+    @ViewBuilder private var taskContent: some View {
+        if taskTab == "Changes" {
+            InspectorSection(title: "CHANGED FILES") {
+                let changes = (model.threadDetail?.activities ?? []).filter { $0.kind == "fileChange" }
+                if changes.isEmpty { Text("No file changes reported").foregroundStyle(.secondary) }
+                ForEach(Array(changes.enumerated()), id: \.offset) { _, change in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(change.title).font(.callout.weight(.semibold))
+                        Text(change.detail ?? "Change details unavailable").font(.caption.monospaced()).textSelection(.enabled)
+                    }
+                }
+            }
+        } else if taskTab == "Activity" {
+            InspectorSection(title: "LIVE TASK ACTIVITY") {
+                let activities = model.threadDetail?.activities ?? []
+                if activities.isEmpty { Text("No task activity reported").foregroundStyle(.secondary) }
+                ForEach(Array(activities.enumerated()), id: \.offset) { _, activity in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(activity.title).font(.callout.weight(.semibold))
+                        if let detail = activity.detail { Text(detail).font(.caption).lineLimit(4).textSelection(.enabled) }
+                    }
+                }
+            }
+            taskControl
+        } else {
+            InspectorSection(title: "EXECUTION") {
+                LabeledContent("State", value: model.selectedThread?.status.type.uppercased() ?? "UNKNOWN")
+                LabeledContent("Model", value: model.selectedThread?.model ?? model.executionModel)
+                LabeledContent("Reasoning", value: model.selectedThread?.reasoningEffort?.capitalized ?? model.executionReasoning.capitalized)
+                LabeledContent("Project", value: model.selectedProject?.name ?? "Inbox")
+                LabeledContent("Access", value: model.selectedThread?.readOnly == true ? "Read-only" : "Zero owned")
+                LabeledContent("Sandbox", value: "Workspace write · no network")
+            }
+            deliveryContent
+            accountContent
+            taskControl
+        }
+    }
+
+    @ViewBuilder private var taskControl: some View {
+        if let thread = model.selectedThread, thread.status.type == "active", !thread.readOnly {
+            InspectorSection(title: "CONTROL") {
+                Button("Interrupt task", role: .destructive) { Task { await model.interruptSelectedTask() } }
+            }
+        }
+    }
+
+    @ViewBuilder private var projectContent: some View {
+        InspectorSection(title: "PROJECT") {
+            LabeledContent("Name", value: model.selectedProject?.name ?? "Unknown")
+            LabeledContent("Path", value: model.selectedProject?.path ?? "Unavailable")
+            LabeledContent("Codex tasks", value: "\(model.threads.filter { $0.projectID == model.selectedProjectID }.count)")
+            LabeledContent("Focus", value: model.focus?.projectID == model.selectedProjectID ? (model.focus?.state ?? "IDLE") : "Not active")
+        }
+        InspectorSection(title: "RECENT TASKS") {
+            let threads = model.threads.filter { $0.projectID == model.selectedProjectID }.sorted { $0.updatedAt > $1.updatedAt }
+            if threads.isEmpty { Text("No Codex tasks").foregroundStyle(.secondary) }
+            ForEach(threads.prefix(10)) { thread in
+                Button(thread.name ?? thread.preview) { model.selectedSidebarID = "thread:\(thread.id)" }
+                    .buttonStyle(.plain)
+            }
+        }
+        accountContent
+    }
+
+    @ViewBuilder private var inboxContent: some View {
+        InspectorSection(title: "ROUTING") {
+            LabeledContent("Intent", value: "GPT-5.6 Luna · Medium · fixed")
+            LabeledContent("Conversation", value: "\(model.displayName(for: model.conversationModel)) · \(model.conversationReasoning.capitalized)")
+            LabeledContent("Execution", value: "\(model.displayName(for: model.executionModel)) · \(model.executionReasoning.capitalized)")
+        }
+        InspectorSection(title: "INBOX") {
+            LabeledContent("Unmatched tasks", value: "\(model.threads.filter(\.inbox).count)")
+            Text("Tasks whose working directory does not exactly match a registered project remain here.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        accountContent
+    }
+
+    @ViewBuilder private var approvalsContent: some View {
+        InspectorSection(title: "APPROVALS") {
+            if model.approvals.isEmpty { Text("Nothing waiting").foregroundStyle(.secondary) }
+            ForEach(model.approvals) { approval in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(approval.capability ?? approval.method ?? "Codex approval").font(.callout.weight(.semibold))
+                    Text(approval.node ?? approval.summary ?? "Review required").font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Button("Approve") { Task { await model.respond(to: approval, approve: true) } }
+                        Button("Deny") { Task { await model.respond(to: approval, approve: false) } }
+                    }
+                }
+            }
+        }
+        InspectorSection(title: "SKILL SUGGESTIONS") {
+            LabeledContent("Actionable", value: "\(model.actionableSkills.count)")
+        }
+    }
+
+    @ViewBuilder private var skillContent: some View {
+        if skillTab == "Benchmark" {
+            InspectorSection(title: "HELD-OUT RESULTS") {
+                ForEach(model.skillSuggestions) { candidate in
+                    Text(candidate.skill).font(.callout.weight(.semibold))
+                    if let evaluation = candidate.evaluation {
+                        LabeledContent("Baseline", value: evaluation.baselineHoldout.formatted(.percent.precision(.fractionLength(0))))
+                        LabeledContent("Candidate", value: evaluation.candidateHoldout.formatted(.percent.precision(.fractionLength(0))))
+                        LabeledContent("Critical regressions", value: "\(evaluation.criticalRegressions)")
+                    } else {
+                        Text("Not benchmarked").foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } else if skillTab == "Lineage" {
+            InspectorSection(title: "LINEAGE") {
+                ForEach(model.skillSuggestions) { candidate in
+                    Text(candidate.skill).font(.callout.weight(.semibold))
+                    LabeledContent("Baseline", value: candidate.baselineDigest)
+                    LabeledContent("Candidate", value: candidate.candidateDigest ?? "Not generated")
+                    LabeledContent("Scope", value: candidate.globallyPromoted == true ? "All Zero projects" : candidate.projectID)
+                }
+            }
+        } else {
+            InspectorSection(title: "EVIDENCE") {
+                if model.skillSuggestions.isEmpty { Text("No eligible suggestions").foregroundStyle(.secondary) }
+                ForEach(model.skillSuggestions) { candidate in
+                    Text(candidate.skill).font(.callout.weight(.semibold))
+                    LabeledContent("References", value: "\(candidate.evidenceIDs.count)")
+                    LabeledContent("State", value: candidate.status)
+                    Text("Local Zero-owned task evidence only. No audio or unrelated Codex tasks.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var deliveryContent: some View {
+        InspectorSection(title: "DISPLAY DELIVERY") {
+            LabeledContent("Desk", value: model.deskState)
+            LabeledContent("State", value: model.deliveryState?.uppercased() ?? "NONE")
+            if let trace = model.snapshot?.deliveries.first?.value {
+                LabeledContent("Attempt", value: "\(trace.attempt)")
+                if let duration = trace.renderDurationMS { LabeledContent("Render", value: "\(duration) ms") }
+                if let revision = trace.revision { LabeledContent("Revision", value: "\(revision)") }
+            }
+        }
+    }
+
+    @ViewBuilder private var accountContent: some View {
+        InspectorSection(title: "ACCOUNT") {
+            LabeledContent("Login", value: model.snapshot?.codex.authentication.capitalized ?? "Unavailable")
+            LabeledContent("Models", value: "\(model.availableModels.count) available")
+            LabeledContent("Billing", value: "No API key")
+        }
     }
 }
 

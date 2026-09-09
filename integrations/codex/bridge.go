@@ -107,6 +107,11 @@ type Activity struct {
 
 type Workload string
 
+type ModelSelection struct {
+	Model  string `json:"model"`
+	Effort string `json:"reasoning"`
+}
+
 const (
 	LunaClassifier Workload = "luna_classifier"
 	SolCoding      Workload = "sol_coding"
@@ -213,10 +218,13 @@ func supportsEffort(model Model, effort string) bool {
 
 func (b *Bridge) Status() Status { b.mu.RLock(); defer b.mu.RUnlock(); return b.state }
 
-func (b *Bridge) ListThreads(ctx context.Context, archived bool, cursor string) (ThreadPage, error) {
+func (b *Bridge) ListThreads(ctx context.Context, archived bool, cursor string, cwds []string) (ThreadPage, error) {
 	params := map[string]any{"archived": archived, "limit": 100, "useStateDbOnly": true}
 	if cursor != "" {
 		params["cursor"] = cursor
+	}
+	if len(cwds) != 0 {
+		params["cwd"] = cwds
 	}
 	var page ThreadPage
 	err := b.rpc.Call(ctx, "thread/list", params, &page)
@@ -231,20 +239,21 @@ func (b *Bridge) ReadThread(ctx context.Context, id string) (Thread, error) {
 	return response.Thread, err
 }
 
-func (b *Bridge) StartThread(ctx context.Context, workload Workload, cwd string) (Thread, error) {
+func (b *Bridge) StartThread(ctx context.Context, workload Workload, cwd string, requested ModelSelection) (Thread, error) {
 	if !filepath.IsAbs(cwd) {
 		return Thread{}, fmt.Errorf("Codex cwd must be an absolute path")
 	}
-	model, sandbox, approval := b.workloadSettings(workload)
-	if model == "" {
-		return Thread{}, fmt.Errorf("unsupported Codex workload")
+	selection, sandbox, approval, err := b.workloadSettings(workload, requested)
+	if err != nil {
+		return Thread{}, err
 	}
 	roots := []string{}
 	if workload == SolCoding {
 		roots = []string{cwd}
 	}
 	params := map[string]any{
-		"model": model, "cwd": cwd, "sandbox": sandbox,
+		"model": selection.Model, "cwd": cwd, "sandbox": sandbox,
+		"config":         map[string]any{"model_reasoning_effort": selection.Effort},
 		"approvalPolicy": approval, "approvalsReviewer": "user",
 		"allowProviderModelFallback": false, "dynamicTools": []any{},
 		"environments": []any{}, "runtimeWorkspaceRoots": roots,
@@ -262,7 +271,7 @@ func (b *Bridge) StartThread(ctx context.Context, workload Workload, cwd string)
 	if err := b.rpc.Call(ctx, "thread/start", params, &response); err != nil {
 		return Thread{}, err
 	}
-	if response.Thread.ID == "" || response.Model != model || filepath.Clean(response.Cwd) != filepath.Clean(cwd) {
+	if response.Thread.ID == "" || response.Model != selection.Model || filepath.Clean(response.Cwd) != filepath.Clean(cwd) {
 		return Thread{}, fmt.Errorf("Codex thread boundary mismatch")
 	}
 	b.markOwned(response.Thread.ID, cwd)
@@ -277,13 +286,13 @@ func (b *Bridge) ClaimOwned(threadID, root string) error {
 	return nil
 }
 
-func (b *Bridge) ResumeThread(ctx context.Context, threadID string, workload Workload, cwd string) (Thread, error) {
+func (b *Bridge) ResumeThread(ctx context.Context, threadID string, workload Workload, cwd string, requested ModelSelection) (Thread, error) {
 	if threadID == "" || !filepath.IsAbs(cwd) {
 		return Thread{}, fmt.Errorf("invalid Codex resume boundary")
 	}
-	model, sandbox, approval := b.workloadSettings(workload)
-	if model == "" {
-		return Thread{}, fmt.Errorf("required exact Codex model unavailable")
+	selection, sandbox, approval, err := b.workloadSettings(workload, requested)
+	if err != nil {
+		return Thread{}, err
 	}
 	roots := []string{}
 	if workload == SolCoding {
@@ -291,7 +300,8 @@ func (b *Bridge) ResumeThread(ctx context.Context, threadID string, workload Wor
 	}
 	params := map[string]any{
 		"threadId": threadID, "excludeTurns": true,
-		"model": model, "cwd": cwd, "sandbox": sandbox,
+		"model": selection.Model, "cwd": cwd, "sandbox": sandbox,
+		"config":         map[string]any{"model_reasoning_effort": selection.Effort},
 		"approvalPolicy": approval, "approvalsReviewer": "user",
 		"environments": []any{}, "runtimeWorkspaceRoots": roots,
 	}
@@ -303,41 +313,49 @@ func (b *Bridge) ResumeThread(ctx context.Context, threadID string, workload Wor
 	if err := b.rpc.Call(ctx, "thread/resume", params, &response); err != nil {
 		return Thread{}, err
 	}
-	if response.Thread.ID != threadID || response.Model != model || filepath.Clean(response.Cwd) != filepath.Clean(cwd) {
+	if response.Thread.ID != threadID || response.Model != selection.Model || filepath.Clean(response.Cwd) != filepath.Clean(cwd) {
 		return Thread{}, fmt.Errorf("Codex resumed thread boundary mismatch")
 	}
 	b.markOwned(threadID, cwd)
 	return response.Thread, nil
 }
 
-func (b *Bridge) workloadSettings(workload Workload) (model, sandbox, approval string) {
+func (b *Bridge) workloadSettings(workload Workload, requested ModelSelection) (ModelSelection, string, string, error) {
 	state := b.Status()
 	switch workload {
 	case LunaClassifier:
 		if state.Authentication == "chatgpt" && state.LunaAvailable {
-			return LunaModel, "read-only", "never"
+			return ModelSelection{Model: LunaModel, Effort: MediumEffort}, "read-only", "never", nil
 		}
 	case SolCoding:
-		if state.Authentication == "chatgpt" && state.SolAvailable {
-			return SolModel, "workspace-write", "on-request"
+		if state.Authentication != "chatgpt" {
+			break
+		}
+		if requested.Model == "" && requested.Effort == "" && state.SolAvailable {
+			return ModelSelection{Model: SolModel, Effort: MediumEffort}, "workspace-write", "on-request", nil
+		}
+		for _, model := range state.Models {
+			if !model.Hidden && model.Model == requested.Model && supportsEffort(model, requested.Effort) {
+				return requested, "workspace-write", "on-request", nil
+			}
 		}
 	}
-	return "", "", ""
+	return ModelSelection{}, "", "", fmt.Errorf("requested Codex model and reasoning effort are unavailable; no fallback is permitted")
 }
 
-func (b *Bridge) StartTurn(ctx context.Context, threadID, prompt, commandID string, workload Workload, outputSchema any) (StartedTurn, error) {
+func (b *Bridge) StartTurn(ctx context.Context, threadID, prompt, commandID string, workload Workload, requested ModelSelection, outputSchema any) (StartedTurn, error) {
 	if threadID == "" || prompt == "" || len(prompt) > 64*1024 || commandID == "" {
 		return StartedTurn{}, fmt.Errorf("invalid bounded Codex turn")
 	}
-	model, _, approval := b.workloadSettings(workload)
-	if model == "" {
-		return StartedTurn{}, fmt.Errorf("required exact Codex model unavailable")
+	selection, _, approval, err := b.workloadSettings(workload, requested)
+	if err != nil {
+		return StartedTurn{}, err
 	}
 	params := map[string]any{
 		"threadId":            threadID,
 		"input":               []any{map[string]any{"type": "text", "text": prompt}},
 		"clientUserMessageId": commandID,
-		"model":               model, "effort": MediumEffort,
+		"model":               selection.Model, "effort": selection.Effort,
 		"approvalPolicy": approval, "approvalsReviewer": "user",
 		"environments": []any{}, "additionalContext": nil,
 	}

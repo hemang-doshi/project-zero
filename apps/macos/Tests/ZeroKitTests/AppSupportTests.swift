@@ -34,9 +34,31 @@ final class AppSupportTests: XCTestCase {
         XCTAssertEqual(MenuAction.allCases, [.toggleFocus, .openApp, .settings, .quitInterface])
         XCTAssertFalse(AppLifecyclePolicy.terminatesWhenLastWindowClosed)
         XCTAssertFalse(AppLifecyclePolicy.quitTerminatesDaemon)
+        XCTAssertTrue(AppLifecyclePolicy.requestsMainWindowWhenReopened(hasVisibleWindows: false))
+        XCTAssertFalse(AppLifecyclePolicy.requestsMainWindowWhenReopened(hasVisibleWindows: true))
         XCTAssertEqual(MenuBarLabelPresentation.title(connected: true, hasApprovals: false), "Zero")
         XCTAssertEqual(MenuBarLabelPresentation.title(connected: true, hasApprovals: true), "Zero •")
         XCTAssertEqual(MenuBarLabelPresentation.title(connected: false, hasApprovals: true), "Zero offline •")
+    }
+
+    func testModelPreferencesUseOnlyAdvertisedModelEffortPairs() {
+        let models = [
+            CodexModelSummary(id: "luna", model: "gpt-5.6-luna", displayName: "Luna", hidden: false, defaultReasoningEffort: "medium", supportedReasoningEfforts: [.init(reasoningEffort: "low"), .init(reasoningEffort: "medium")]),
+            CodexModelSummary(id: "astra", model: "gpt-6-astra", displayName: "Astra", hidden: false, defaultReasoningEffort: "low", supportedReasoningEfforts: [.init(reasoningEffort: "high")])
+        ]
+        XCTAssertEqual(ModelPreferenceNormalizer.normalize(.init(model: "gpt-6-astra", reasoning: "high"), models: models, fallback: .init(model: "gpt-5.6-luna", reasoning: "medium")), .init(model: "gpt-6-astra", reasoning: "high"))
+        XCTAssertEqual(ModelPreferenceNormalizer.normalize(.init(model: "missing", reasoning: "ultra"), models: models, fallback: .init(model: "gpt-5.6-luna", reasoning: "medium")), .init(model: "gpt-5.6-luna", reasoning: "medium"))
+        XCTAssertEqual(ModelPreferenceNormalizer.normalize(.init(model: "gpt-6-astra", reasoning: "ultra"), models: models, fallback: .init(model: "gpt-5.6-luna", reasoning: "medium")), .init(model: "gpt-6-astra", reasoning: "high"))
+    }
+
+    func testInspectorContextTracksTheSelectedPage() {
+        let projectIDs: Set<String> = ["zero"]
+        XCTAssertEqual(InspectorContextResolver.resolve(selection: "thread:t", projectIDs: projectIDs), .task)
+        XCTAssertEqual(InspectorContextResolver.resolve(selection: "zero", projectIDs: projectIDs), .project)
+        XCTAssertEqual(InspectorContextResolver.resolve(selection: "skills", projectIDs: projectIDs), .skills)
+        XCTAssertEqual(InspectorContextResolver.resolve(selection: "attention", projectIDs: projectIDs), .attention)
+        XCTAssertEqual(InspectorContextResolver.resolve(selection: "activity", projectIDs: projectIDs), .activity)
+        XCTAssertEqual(InspectorContextResolver.resolve(selection: "inbox", projectIDs: projectIDs), .inbox)
     }
 
     func testQueuedDeliveryShowsSavedWaitingAfterOneSecond() {

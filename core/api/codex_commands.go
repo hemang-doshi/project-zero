@@ -128,7 +128,7 @@ func (d *codexDispatcher) dispatchSkill(request runtime.Request) {
 		fail(err.Error())
 		return
 	}
-	thread, err := d.provider.StartThread(d.ctx, codexbridge.SolCoding, root)
+	thread, err := d.provider.StartThread(d.ctx, codexbridge.SolCoding, root, codexbridge.ModelSelection{})
 	if err != nil {
 		fail(err.Error())
 		return
@@ -139,7 +139,7 @@ func (d *codexDispatcher) dispatchSkill(request runtime.Request) {
 	}
 	dataset := coreskills.Split(evidence, 1)
 	prompt, _ := json.Marshal(map[string]any{"instruction": "Produce an improved SKILL.md only. Preserve the YAML name, remain project-scoped, and address the bounded train and validation evidence. Do not use the holdout evidence.", "baseline": string(baseline), "train": dataset.Train, "validation": dataset.Validation})
-	turn, err := d.provider.StartTurn(d.ctx, thread.ID, string(prompt), request.ID+":generate", codexbridge.SolCoding, skillCandidateSchema())
+	turn, err := d.provider.StartTurn(d.ctx, thread.ID, string(prompt), request.ID+":generate", codexbridge.SolCoding, codexbridge.ModelSelection{}, skillCandidateSchema())
 	if err != nil {
 		fail(err.Error())
 		return
@@ -170,7 +170,7 @@ func (d *codexDispatcher) dispatchSkill(request runtime.Request) {
 		return
 	}
 	evaluationPrompt, _ := json.Marshal(map[string]any{"instruction": "Evaluate baseline and candidate against each bounded holdout record. Return aggregate scores from 0 to 1 and the count of critical regressions. Do not propose another candidate or use tools.", "baseline": string(baseline), "candidate": generation.Candidate, "holdout": dataset.Holdout})
-	evaluationTurn, err := d.provider.StartTurn(d.ctx, thread.ID, string(evaluationPrompt), request.ID+":evaluate", codexbridge.SolCoding, skillEvaluationSchema())
+	evaluationTurn, err := d.provider.StartTurn(d.ctx, thread.ID, string(evaluationPrompt), request.ID+":evaluate", codexbridge.SolCoding, codexbridge.ModelSelection{}, skillEvaluationSchema())
 	if err != nil {
 		fail(err.Error())
 		return
@@ -428,6 +428,8 @@ func (d *codexDispatcher) startThread(record runtime.CodexOperation) (any, bool,
 		ProjectID string `json:"project_id"`
 		Workload  string `json:"workload"`
 		ThreadID  string `json:"thread_id"`
+		Model     string `json:"model"`
+		Reasoning string `json:"reasoning"`
 	}
 	if err := json.Unmarshal(record.Payload, &body); err != nil {
 		return nil, false, err
@@ -436,11 +438,15 @@ func (d *codexDispatcher) startThread(record runtime.CodexOperation) (any, bool,
 	if err != nil {
 		return nil, false, err
 	}
+	selection := codexbridge.ModelSelection{Model: body.Model, Effort: body.Reasoning}
 	if body.ThreadID != "" {
 		binding, ok := d.binding(body.ThreadID)
 		if ok {
 			if canonicalProjectPath(binding.Root) != canonicalProjectPath(root) || binding.Workload != body.Workload {
 				return nil, false, fmt.Errorf("Codex thread binding mismatch")
+			}
+			if selection.Model == "" && selection.Effort == "" {
+				selection = codexbridge.ModelSelection{Model: binding.Model, Effort: binding.Reasoning}
 			}
 		} else {
 			thread, readErr := d.provider.ReadThread(d.ctx, body.ThreadID)
@@ -451,23 +457,21 @@ func (d *codexDispatcher) startThread(record runtime.CodexOperation) (any, bool,
 				return nil, false, fmt.Errorf("externally active or mismatched Codex thread is read-only")
 			}
 		}
-		thread, callErr := d.provider.ResumeThread(d.ctx, body.ThreadID, workload, root)
+		thread, callErr := d.provider.ResumeThread(d.ctx, body.ThreadID, workload, root, selection)
 		if callErr != nil {
 			return map[string]string{"thread_id": body.ThreadID}, true, callErr
 		}
-		if !ok {
-			binding = runtime.CodexBinding{ThreadID: thread.ID, ProjectID: body.ProjectID, Root: root, Workload: body.Workload}
-			if err = d.runtime.BindCodexThread(context.Background(), record.ID+":binding", binding); err != nil {
-				return map[string]string{"thread_id": thread.ID}, true, err
-			}
+		binding = runtime.CodexBinding{ThreadID: thread.ID, ProjectID: body.ProjectID, Root: root, Workload: body.Workload, Model: selection.Model, Reasoning: selection.Effort}
+		if err = d.runtime.BindCodexThread(context.Background(), record.ID+":binding", binding); err != nil {
+			return map[string]string{"thread_id": thread.ID}, true, err
 		}
 		return map[string]string{"thread_id": thread.ID}, true, nil
 	}
-	thread, callErr := d.provider.StartThread(d.ctx, workload, root)
+	thread, callErr := d.provider.StartThread(d.ctx, workload, root, selection)
 	if callErr != nil {
 		return nil, true, callErr
 	}
-	binding := runtime.CodexBinding{ThreadID: thread.ID, ProjectID: body.ProjectID, Root: root, Workload: body.Workload}
+	binding := runtime.CodexBinding{ThreadID: thread.ID, ProjectID: body.ProjectID, Root: root, Workload: body.Workload, Model: selection.Model, Reasoning: selection.Effort}
 	if err = d.runtime.BindCodexThread(context.Background(), record.ID+":binding", binding); err != nil {
 		return nil, true, err
 	}
@@ -481,6 +485,8 @@ func (d *codexDispatcher) startTurn(record runtime.CodexOperation) (any, bool, e
 		Workload  string `json:"workload"`
 		Confirmed bool   `json:"confirmed"`
 		Origin    string `json:"origin"`
+		Model     string `json:"model"`
+		Reasoning string `json:"reasoning"`
 	}
 	if err := json.Unmarshal(record.Payload, &body); err != nil {
 		return nil, false, err
@@ -500,7 +506,11 @@ func (d *codexDispatcher) startTurn(record runtime.CodexOperation) (any, bool, e
 	if workload == codexbridge.LunaClassifier {
 		schema = codexbridge.RouteDecisionSchema()
 	}
-	turn, err := d.provider.StartTurn(d.ctx, body.ThreadID, body.Prompt, record.ID, workload, schema)
+	selection := codexbridge.ModelSelection{Model: body.Model, Effort: body.Reasoning}
+	if selection.Model == "" && selection.Effort == "" {
+		selection = codexbridge.ModelSelection{Model: binding.Model, Effort: binding.Reasoning}
+	}
+	turn, err := d.provider.StartTurn(d.ctx, body.ThreadID, body.Prompt, record.ID, workload, selection, schema)
 	return map[string]string{"thread_id": body.ThreadID, "turn_id": turn.ID}, true, err
 }
 

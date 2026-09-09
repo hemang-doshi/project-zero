@@ -10,20 +10,22 @@ import (
 	codexbridge "projectzero.local/zero/integrations/codex"
 )
 
+const maxVisibleCodexThreads = 100
+
 type CodexProvider interface {
 	SetChangePublisher(func(string, any))
 	SetApprovalHandlers(func(codexbridge.PendingApproval), func([]string))
 	RespondApproval(string, string) error
 	Snapshot() codexbridge.SupervisorState
-	ListThreads(context.Context, bool, string) (codexbridge.ThreadPage, error)
+	ListThreads(context.Context, bool, string, []string) (codexbridge.ThreadPage, error)
 	ReadThread(context.Context, string) (codexbridge.Thread, error)
 	ListTurns(context.Context, string, string) (codexbridge.TurnPage, error)
 	ListItems(context.Context, string, string, string) (codexbridge.ItemPage, error)
 	CanMutate(codexbridge.Thread) bool
 	ClaimOwned(string, string) error
-	StartThread(context.Context, codexbridge.Workload, string) (codexbridge.Thread, error)
-	ResumeThread(context.Context, string, codexbridge.Workload, string) (codexbridge.Thread, error)
-	StartTurn(context.Context, string, string, string, codexbridge.Workload, any) (codexbridge.StartedTurn, error)
+	StartThread(context.Context, codexbridge.Workload, string, codexbridge.ModelSelection) (codexbridge.Thread, error)
+	ResumeThread(context.Context, string, codexbridge.Workload, string, codexbridge.ModelSelection) (codexbridge.Thread, error)
+	StartTurn(context.Context, string, string, string, codexbridge.Workload, codexbridge.ModelSelection, any) (codexbridge.StartedTurn, error)
 	SteerTurn(context.Context, string, string, string, string) error
 	InterruptTurn(context.Context, string, string) error
 }
@@ -57,6 +59,38 @@ func groupCodexThreads(threads []codexbridge.Thread, projects []runtime.Project,
 		out = append(out, CodexThreadSummary{Thread: thread, ProjectID: projectID, Inbox: projectID == "", ReadOnly: !provider.CanMutate(thread)})
 	}
 	return out
+}
+
+func listVisibleCodexThreads(ctx context.Context, provider CodexProvider, projects []runtime.Project) ([]codexbridge.Thread, error) {
+	visible := make([]codexbridge.Thread, 0, maxVisibleCodexThreads)
+	seen := make(map[string]bool, maxVisibleCodexThreads)
+	appendPage := func(page codexbridge.ThreadPage, perQuery int) {
+		added := 0
+		for _, thread := range page.Data {
+			if len(visible) >= maxVisibleCodexThreads || added >= perQuery || seen[thread.ID] {
+				continue
+			}
+			seen[thread.ID] = true
+			visible = append(visible, thread)
+			added++
+		}
+	}
+	for _, project := range projects {
+		if project.Removed || len(visible) >= maxVisibleCodexThreads {
+			continue
+		}
+		page, err := provider.ListThreads(ctx, false, "", []string{project.Path})
+		if err != nil {
+			return nil, err
+		}
+		appendPage(page, 20)
+	}
+	page, err := provider.ListThreads(ctx, false, "", nil)
+	if err != nil {
+		return nil, err
+	}
+	appendPage(page, maxVisibleCodexThreads)
+	return visible, nil
 }
 
 func registerCodexRoutes(mux *http.ServeMux, r *runtime.Runtime, provider CodexProvider, reply func(http.ResponseWriter, any), fail func(http.ResponseWriter, error)) {
@@ -114,12 +148,24 @@ func registerCodexRoutes(mux *http.ServeMux, r *runtime.Runtime, provider CodexP
 			fail(w, fmt.Errorf("UNAVAILABLE: Codex App Server unavailable"))
 			return
 		}
-		page, err := provider.ListThreads(q.Context(), q.URL.Query().Get("archived") == "true", q.URL.Query().Get("cursor"))
+		projects, err := r.Projects(q.Context())
 		if err != nil {
 			fail(w, err)
 			return
 		}
-		projects, err := r.Projects(q.Context())
+		var cwds []string
+		if projectID := q.URL.Query().Get("project_id"); projectID != "" {
+			for _, project := range projects {
+				if project.ID == projectID && !project.Removed {
+					cwds = []string{project.Path}
+				}
+			}
+			if len(cwds) == 0 {
+				fail(w, fmt.Errorf("VALIDATION: registered project not found"))
+				return
+			}
+		}
+		page, err := provider.ListThreads(q.Context(), q.URL.Query().Get("archived") == "true", q.URL.Query().Get("cursor"), cwds)
 		if err != nil {
 			fail(w, err)
 			return
