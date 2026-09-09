@@ -29,6 +29,24 @@ type pairing struct {
 	Token       string `json:"token"`
 }
 
+var voiceModelAssets = []string{
+	"parakeet_unified_encoder_streaming_70_13_13_int8.mlmodelc",
+	"parakeet_unified_decoder.mlmodelc",
+	"parakeet_unified_joint_decision_single_step.mlmodelc",
+	"config.json",
+	"vocab.json",
+}
+
+func voiceModelState(dataDirectory string) string {
+	cache := filepath.Join(dataDirectory, "models", "parakeet-unified-en-0.6b")
+	for _, asset := range voiceModelAssets {
+		if _, err := os.Stat(filepath.Join(cache, asset)); err != nil {
+			return "missing"
+		}
+	}
+	return "installed"
+}
+
 func ServeUnix(ctx context.Context, r *runtime.Runtime, path string, ca *identity.Authority) (*http.Server, error) {
 	return ServeUnixWithCodex(ctx, r, path, ca, nil)
 }
@@ -218,11 +236,7 @@ func ServeUnixWithCodex(ctx context.Context, r *runtime.Runtime, path string, ca
 			fail(w, err)
 			return
 		}
-		voiceModel := filepath.Join(filepath.Dir(path), "models", "parakeet-unified-en-0.6b-coreml")
-		voiceState := "missing"
-		if info, statErr := os.Stat(voiceModel); statErr == nil && info.IsDir() {
-			voiceState = "installed"
-		}
+		voiceState := voiceModelState(filepath.Dir(path))
 		codexState := codexbridge.SupervisorState{Status: codexbridge.Status{APIKey: false}}
 		if codex != nil {
 			codexState = codex.Snapshot()

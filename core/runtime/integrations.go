@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os/exec"
 	"projectzero.local/zero/core/protocol"
 	gitadapter "projectzero.local/zero/integrations/git"
@@ -49,6 +50,7 @@ func (r *Runtime) integrationAction(ctx context.Context, tx *sql.Tx, q Request, 
 	if e != nil {
 		return e
 	}
+	previous := old
 	switch q.Op {
 	case "integrations.connect":
 		if b.ID == "codex" {
@@ -132,7 +134,8 @@ func (r *Runtime) integrationAction(ctx context.Context, tx *sql.Tx, q Request, 
 	if e = saveEntity(ctx, tx, q.ID, "integration", b.ID, old, r.Now()); e != nil {
 		return e
 	}
-	if q.Op == "integration.observed" || q.Op == "integrations.disconnect" {
+	if q.Op == "integrations.disconnect" ||
+		(q.Op == "integration.observed" && integrationDisplayChanged(previous, old)) {
 		s, e := readSession(ctx, tx)
 		if e != nil {
 			return e
@@ -140,6 +143,12 @@ func (r *Runtime) integrationAction(ctx context.Context, tx *sql.Tx, q Request, 
 		return r.queueSession(ctx, tx, q.ID, s)
 	}
 	return nil
+}
+
+func integrationDisplayChanged(previous, current Integration) bool {
+	return previous.Enabled != current.Enabled || previous.Status != current.Status ||
+		previous.ProjectID != current.ProjectID || previous.Message != current.Message ||
+		!maps.Equal(previous.Data, current.Data)
 }
 func (r *Runtime) Integrations(ctx context.Context) ([]Integration, error) {
 	tx, e := r.db.BeginTx(ctx, nil)

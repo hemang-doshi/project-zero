@@ -69,17 +69,7 @@ final class ZeroAppModel: ObservableObject {
         guard !started else { return }
         started = true
         updateTask = Task { [weak self] in await self?.runUpdates() }
-        Task { [weak self] in
-            guard let self else { return }
-            do {
-                try await voiceTranscriber.loadInstalled()
-                voiceModelsReady = true
-            } catch VoiceError.modelUnavailable {
-                voiceModelsReady = false
-            } catch {
-                self.error = error.localizedDescription
-            }
-        }
+        voiceModelsReady = voiceTranscriber.modelsInstalled()
         do {
             hotKey = try GlobalPushToTalkHotKey { [weak self] pressed in
                 Task { @MainActor in await self?.setVoicePressed(pressed) }
@@ -95,6 +85,10 @@ final class ZeroAppModel: ObservableObject {
     var skillSuggestions: [SkillCandidateDTO] { snapshot?.skillSuggestions ?? [] }
     var actionableSkills: [SkillCandidateDTO] { skillSuggestions.filter { $0.status == "SUGGESTED" || $0.status == "READY" } }
     var threads: [CodexThreadSummary] { snapshot?.codex.threads ?? [] }
+    var latestDelivery: DeliveryTraceDTO? {
+        guard let snapshot else { return nil }
+        return DeliveryStateResolver.latestPhysical(in: snapshot.deliveries)?.value
+    }
     var availableModels: [CodexModelSummary] {
         (snapshot?.codex.models ?? []).filter { !$0.hidden }
     }
@@ -114,7 +108,7 @@ final class ZeroAppModel: ObservableObject {
         if let project = selectedThread?.projectID { return project }
         return focus?.projectID
     }
-    var deskState: String { snapshot?.nodes.first?.status ?? "OFFLINE" }
+    var deskState: String { DeskStateResolver.resolve(nodes: snapshot?.nodes ?? []) }
     var isDevelopmentProfile: Bool { !socketPath.hasSuffix("/Library/Application Support/ProjectZero/zero.sock") }
 
     func reasoningOptions(for model: String) -> [String] {
@@ -305,6 +299,9 @@ final class ZeroAppModel: ObservableObject {
             }
             guard !voiceCapturing else { return }
             do {
+                if await !voiceTranscriber.loaded {
+                    try await voiceTranscriber.loadInstalled()
+                }
                 try await voiceCapture.start()
                 voiceCapturing = true
                 voiceHUD.show()
@@ -464,7 +461,7 @@ final class ZeroAppModel: ObservableObject {
         snapshot = value
         normalizeModelPreferences()
         cursor = value.cursor
-        deliveryState = value.deliveries.first?.value.state
+        deliveryState = DeliveryStateResolver.latestPhysical(in: value.deliveries)?.value.state
         deliveryObservedAt = Date()
         connected = true
     }

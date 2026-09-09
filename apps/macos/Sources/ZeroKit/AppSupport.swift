@@ -53,6 +53,7 @@ public enum UIStateReducer {
     @discardableResult public static func reduce(_ change: UIChange, into state: inout State) -> Bool {
         state.cursor = change.cursor
         if change.type == .deliveryChanged, case .object(let object) = change.data, case .string(let deliveryState)? = object["state"] {
+            if case .string("desk-simulator")? = object["node"] { return false }
             state.deliveryState = deliveryState
             return false
         }
@@ -133,6 +134,29 @@ public enum InspectorContextResolver {
 public enum MenuBarLabelPresentation {
     public static func title(connected: Bool, hasApprovals: Bool) -> String {
         (connected ? "Zero" : "Zero offline") + (hasApprovals ? " •" : "")
+    }
+}
+
+public enum DeskStateResolver {
+    public static func resolve(nodes: [NodeSummary]) -> String {
+        let physical = nodes.filter { $0.id != "desk-simulator" }
+        if physical.contains(where: { $0.status == "ONLINE" }) { return "ONLINE" }
+        if let status = physical.first?.status { return status }
+        if nodes.contains(where: { $0.status == "ONLINE" }) { return "ONLINE" }
+        return nodes.first?.status ?? "OFFLINE"
+    }
+}
+
+public enum DeliveryStateResolver {
+    public static func latestPhysical(in deliveries: [DeliveryRecord]) -> DeliveryRecord? {
+        deliveries
+            .filter { $0.value.node != "desk-simulator" }
+            .max { lhs, rhs in
+                if lhs.value.commandCommittedAt == rhs.value.commandCommittedAt {
+                    return lhs.id < rhs.id
+                }
+                return lhs.value.commandCommittedAt < rhs.value.commandCommittedAt
+            }
     }
 }
 

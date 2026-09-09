@@ -26,7 +26,10 @@ final class AppSupportTests: XCTestCase {
         XCTAssertFalse(UIStateReducer.reduce(delivery, into: &state))
         XCTAssertEqual(state.cursor, 4)
         XCTAssertEqual(state.deliveryState, "acknowledged")
-        let session = UIChange(cursor: 5, type: .sessionChanged, data: .object(["command_id": .string("s")]))
+        let simulator = UIChange(cursor: 5, type: .deliveryChanged, data: .object(["node": .string("desk-simulator"), "state": .string("failed")]))
+        XCTAssertFalse(UIStateReducer.reduce(simulator, into: &state))
+        XCTAssertEqual(state.deliveryState, "acknowledged")
+        let session = UIChange(cursor: 6, type: .sessionChanged, data: .object(["command_id": .string("s")]))
         XCTAssertTrue(UIStateReducer.reduce(session, into: &state))
     }
 
@@ -39,6 +42,26 @@ final class AppSupportTests: XCTestCase {
         XCTAssertEqual(MenuBarLabelPresentation.title(connected: true, hasApprovals: false), "Zero")
         XCTAssertEqual(MenuBarLabelPresentation.title(connected: true, hasApprovals: true), "Zero •")
         XCTAssertEqual(MenuBarLabelPresentation.title(connected: false, hasApprovals: true), "Zero offline •")
+    }
+
+    func testDeskStateIgnoresTheOfflineSimulatorWhenPhysicalDeskIsOnline() {
+        let nodes = [
+            NodeSummary(id: "desk-simulator", revoked: 0, capabilities: nil, lastSeen: nil, status: "OFFLINE"),
+            NodeSummary(id: "desk-display-01", revoked: 0, capabilities: nil, lastSeen: nil, status: "ONLINE"),
+        ]
+        XCTAssertEqual(DeskStateResolver.resolve(nodes: nodes), "ONLINE")
+        XCTAssertEqual(DeskStateResolver.resolve(nodes: Array(nodes.reversed())), "ONLINE")
+        XCTAssertEqual(DeskStateResolver.resolve(nodes: [nodes[0]]), "OFFLINE")
+    }
+
+    func testDeliveryStateUsesNewestPhysicalDeskTraceInsteadOfSimulator() {
+        let records = [
+            delivery(id: "sim", node: "desk-simulator", state: "failed", committedAt: "2026-09-09T20:00:03Z"),
+            delivery(id: "old", node: "desk-display-01", state: "retrying", committedAt: "2026-09-09T20:00:01Z"),
+            delivery(id: "new", node: "desk-display-01", state: "acknowledged", committedAt: "2026-09-09T20:00:02Z"),
+        ]
+        XCTAssertEqual(DeliveryStateResolver.latestPhysical(in: records)?.id, "new")
+        XCTAssertEqual(DeliveryStateResolver.latestPhysical(in: records)?.value.state, "acknowledged")
     }
 
     func testModelPreferencesUseOnlyAdvertisedModelEffortPairs() {
@@ -77,5 +100,23 @@ final class AppSupportTests: XCTestCase {
 
     private func thread(status: String, readOnly: Bool) -> CodexThreadSummary {
         CodexThreadSummary(id: "t", name: "Task", preview: "", cwd: "/repo", model: "gpt-5.6-sol", reasoningEffort: "medium", status: CodexThreadStatus(type: status, activeFlags: nil), createdAt: 1, updatedAt: 2, projectID: "zero", inbox: false, readOnly: readOnly)
+    }
+
+    private func delivery(id: String, node: String, state: String, committedAt: String) -> DeliveryRecord {
+        DeliveryRecord(
+            id: id,
+            value: DeliveryTraceDTO(
+                id: id,
+                node: node,
+                state: state,
+                commandCommittedAt: committedAt,
+                transportSentAt: nil,
+                deviceRenderCompletedAt: nil,
+                resultReceivedAt: nil,
+                renderDurationMS: nil,
+                revision: nil,
+                attempt: 1
+            )
+        )
     }
 }

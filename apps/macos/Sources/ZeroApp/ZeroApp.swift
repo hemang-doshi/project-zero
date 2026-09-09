@@ -165,15 +165,14 @@ private struct CompactMenu: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { timeline in
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Circle().fill(model.focus?.state == "RUNNING" ? DesignTokens.green : DesignTokens.amber).frame(width: 7, height: 7)
                 Text(model.focus?.project.isEmpty == false ? model.focus!.project : "No active focus").fontWeight(.semibold)
                 Spacer()
                 Text(model.focus?.state ?? "IDLE").font(.caption.monospaced())
             }
-            LabeledContent("Elapsed", value: FocusDurationFormatter.string(milliseconds: model.elapsed(at: timeline.date)))
+            LabeledContent("Elapsed", value: FocusDurationFormatter.string(milliseconds: model.elapsed(at: Date())))
             LabeledContent("Desk display", value: model.deskState)
             if !model.approvals.isEmpty {
                 Text("\(model.approvals.count) approval\(model.approvals.count == 1 ? "" : "s") need attention")
@@ -192,6 +191,5 @@ private struct CompactMenu: View {
             }
             .padding(10)
             .frame(width: 252)
-        }
     }
 }

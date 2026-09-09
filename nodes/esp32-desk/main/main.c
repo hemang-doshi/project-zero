@@ -36,10 +36,13 @@ static bool serial_overflow;
 static QueueHandle_t messages, audio_messages;
 static esp_websocket_client_handle_t ws;
 static volatile bool connected, wifi_ready;
+static volatile bool socket_teardown;
 static bool welcomed;
 static int64_t panel_test_until, debug_at;
 static unsigned queue_overflows;
 static zero_link_lifecycle link_lifecycle;
+static zero_result_delivery result_delivery;
+static char result_body[384];
 static uint64_t audio_sequence;
 static unsigned audio_received, audio_accepted;
 static int64_t audio_age;
@@ -65,9 +68,10 @@ static bool safe_id(const char *s) {
       return false;
   return true;
 }
-static void send_message(const char *type, const char *body) {
+static bool send_message_id(const char *type, const char *body,
+                            const char *message_id) {
   if (!connected)
-    return;
+    return false;
   char out[2048], stamp[32];
   time_t now = time(NULL);
   struct tm tm;
@@ -75,12 +79,24 @@ static void send_message(const char *type, const char *body) {
   strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%SZ", &tm);
   int n = snprintf(
       out, sizeof(out),
-      "{\"zero\":\"0.1\",\"type\":\"%s\",\"id\":\"button:%s:%" PRIu32
-      "\",\"time\":\"%s\",\"source\":\"node:desk-display-01\",\"target\":"
+      "{\"zero\":\"0.1\",\"type\":\"%s\",\"id\":\"%s\","
+      "\"time\":\"%s\",\"source\":\"node:desk-display-01\",\"target\":"
       "\"runtime\",\"classification\":\"PRIVATE\",\"body\":%s}",
-      type, boot_nonce, ++sequence, stamp, body);
-  if (n > 0 && n < (int)sizeof(out))
-    esp_websocket_client_send_text(ws, out, n, pdMS_TO_TICKS(1000));
+      type, message_id, stamp, body);
+  if (n <= 0 || n >= (int)sizeof(out) ||
+      esp_websocket_client_send_text(ws, out, n, pdMS_TO_TICKS(2500)) != n) {
+    printf("ZERO SEND FAILED type=%s\n", type);
+    zero_link_request_reconnect(&link_lifecycle);
+    return false;
+  }
+  return true;
+}
+
+static bool send_message(const char *type, const char *body) {
+  char message_id[80];
+  snprintf(message_id, sizeof(message_id), "button:%s:%" PRIu32, boot_nonce,
+           ++sequence);
+  return send_message_id(type, body, message_id);
 }
 static void websocket_event(void *arg, esp_event_base_t base, int32_t id,
                             void *data) {
@@ -95,6 +111,9 @@ static void websocket_event(void *arg, esp_event_base_t base, int32_t id,
     puts("ZERO SOCKET DISCONNECTED");
     connected = false;
     rx_used = 0;
+    if (!socket_teardown) {
+      zero_link_request_reconnect(&link_lifecycle);
+    }
   } else if (id == WEBSOCKET_EVENT_DATA) {
     if (e->op_code != 1 && e->op_code != 0)
       return;
@@ -113,10 +132,21 @@ static void websocket_event(void *arg, esp_event_base_t base, int32_t id,
       rx[rx_used] = 0;
       if(rx_used<1024 && strstr(rx,"\"type\":\"display.telemetry\"")) {
         char latest[1024]={0};memcpy(latest,rx,rx_used+1);xQueueOverwrite(audio_messages,latest);
-      } else if (xQueueSend(messages, rx, 0) != pdTRUE) {
-        queue_overflows++;
-        puts("ZERO COMMAND QUEUE OVERFLOW");
-        zero_link_request_reconnect(&link_lifecycle);
+      } else {
+        char *queued = malloc(rx_used + 1);
+        if (!queued) {
+          queue_overflows++;
+          puts("ZERO COMMAND ALLOCATION FAILED");
+          zero_link_request_reconnect(&link_lifecycle);
+        } else {
+          memcpy(queued, rx, rx_used + 1);
+          if (xQueueSend(messages, &queued, 0) != pdTRUE) {
+            free(queued);
+            queue_overflows++;
+            puts("ZERO COMMAND QUEUE OVERFLOW");
+            zero_link_request_reconnect(&link_lifecycle);
+          }
+        }
       }
       rx_used = 0;
     }
@@ -125,12 +155,15 @@ static void websocket_event(void *arg, esp_event_base_t base, int32_t id,
 static void wifi_event(void *arg, esp_event_base_t base, int32_t id,
                        void *data) {
   (void)arg;
-  (void)data;
-  if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP)
+  if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
     wifi_ready = true;
-  else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+    zero_wifi_connected(&link_lifecycle);
+  } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
     printf("ZERO WIFI LOST reason=%u\n",((wifi_event_sta_disconnected_t*)data)->reason);
     wifi_ready = false;
+    zero_wifi_schedule_retry(&link_lifecycle,
+                             esp_timer_get_time() / 1000 +
+                                 zero_wifi_retry_delay(esp_random()));
   }
 }
 static void handle(const char *message) {
@@ -161,7 +194,12 @@ static void handle(const char *message) {
     send_message("node.register", "{\"render_schema\":\"0.2\",\"artwork\":\"rgb565-32\",\"audio\":\"levels-v2\",\"firmware\":"
                                   "\"" ZERO_VERSION "\",\"build\":\"" ZERO_BUILD "\",\"capabilities\":["
                                   "\"display.render\",\"display.clear\"]}");
-    printf("ZERO ONLINE heap=%lu\n", (unsigned long)esp_get_free_heap_size());
+    printf("ZERO ONLINE uptime_ms=%" PRId64 " heap=%lu\n",
+           esp_timer_get_time() / 1000,
+           (unsigned long)esp_get_free_heap_size());
+  } else if (!strcmp(type, "ack") &&
+             zero_result_ack(&result_delivery, str(body, "id"))) {
+    puts("ZERO RESULT ACKNOWLEDGED");
   } else if (!strcmp(type,"display.telemetry") && welcomed) {
     audio_received++;
     zero_levels levels;
@@ -184,6 +222,10 @@ static void handle(const char *message) {
     const char *id = str(body, "id"), *cap = str(body, "capability");
     if (!safe_id(id))
       return;
+    if (zero_result_matches(&result_delivery, id)) {
+      result_delivery.next_send_at_ms = 0;
+      return;
+    }
     char invocation[129];
     strcpy(invocation, id);
     bool ok = false;
@@ -217,13 +259,15 @@ static void handle(const char *message) {
       render_completed_ms = (int64_t)rendered_at.tv_sec * 1000 + rendered_at.tv_usec / 1000;
       render_duration_ms = completed - started;
     }
-    char result[320];
-    snprintf(result, sizeof(result),
+    snprintf(result_body, sizeof(result_body),
              "{\"id\":\"%s\",\"status\":\"%s\",\"output\":{\"revision\":%lld,\"render_completed_ms\":%lld,\"render_duration_ms\":%lld}}",
              invocation, ok ? "SUCCEEDED" : "REJECTED",
              (long long)view.revision, (long long)render_completed_ms,
              (long long)render_duration_ms);
-    send_message("capability.result", result);
+    char result_id[80];
+    snprintf(result_id, sizeof(result_id), "button:%s:%" PRIu32, boot_nonce,
+             ++sequence);
+    zero_result_queue(&result_delivery, invocation, result_id);
   }
 }
 static void serial_command(const char *line) {
@@ -277,7 +321,7 @@ void app_main(void) {
   display_pairing(fingerprint);
   printf("ZERO READY reset=%d fingerprint=%s\n", esp_reset_reason(),
          fingerprint);
-  messages = xQueueCreate(2, 8193);
+  messages = xQueueCreate(ZERO_CONTROL_QUEUE_DEPTH, sizeof(char *));
   audio_messages=xQueueCreate(1,1024);
   configASSERT(audio_messages);
   configASSERT(messages);
@@ -315,14 +359,12 @@ void app_main(void) {
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_STA, &conf));
     ESP_ERROR_CHECK(esp_wifi_start());
-    esp_wifi_connect();
+    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));
     ESP_ERROR_CHECK(mdns_init());
   }
   ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
   zero_button button_state = {0};
   bool was_connected = false;
-  int64_t next_wifi = 0;
-  static char message[8193];
   while (1) {
     int64_t now = esp_timer_get_time() / 1000;
     unsigned char ch;
@@ -341,9 +383,14 @@ void app_main(void) {
           serial_overflow = true;
       }
     }
-    if (provisioned == ESP_OK && !wifi_ready && now >= next_wifi) {
-      esp_wifi_connect();
-      next_wifi = now + 1000 + (esp_random() % 1000);
+    if (provisioned == ESP_OK &&
+        zero_wifi_should_connect(&link_lifecycle, wifi_ready, now)) {
+      esp_err_t connect_result = esp_wifi_connect();
+      if (connect_result == ESP_OK)
+        zero_wifi_connect_started(&link_lifecycle);
+      else
+        zero_wifi_schedule_retry(&link_lifecycle,
+                                 now + zero_wifi_retry_delay(esp_random()));
     }
     if (zero_link_reconnect_pending(&link_lifecycle)) {
       welcomed = false;
@@ -351,27 +398,41 @@ void app_main(void) {
       was_connected = false;
       rx_used = 0;
       audio_sequence = 0;
-      if (messages)
-        xQueueReset(messages);
-      if (audio_messages)
-        xQueueReset(audio_messages);
       if (ws) {
+        socket_teardown = true;
         esp_websocket_client_stop(ws);
         esp_websocket_client_destroy(ws);
         ws = NULL;
+        socket_teardown = false;
       }
+      if (messages) {
+        char *queued = NULL;
+        while (xQueueReceive(messages, &queued, 0) == pdTRUE)
+          free(queued);
+      }
+      if (audio_messages)
+        xQueueReset(audio_messages);
       zero_link_reconnect_complete(&link_lifecycle);
       puts("ZERO SOCKET RESET REQUEST COMPLETED");
     }
     if (wifi_ready && !ws) {
       mdns_result_t *found = NULL;
       if (mdns_query_ptr("_zero", "_tcp", 1500, 4, &found) == ESP_OK) {
+        bool runtime_discovered = false;
         for (mdns_result_t *p = found; p; p = p->next) {
-          if (p->hostname && p->port) {
-            snprintf(endpoint, sizeof(endpoint), "wss://%s.local:%u/zero",
-                     p->hostname, p->port);
-            break;
+          for (mdns_ip_addr_t *address = p->addr; address;
+               address = address->next) {
+            if (address->addr.type == ESP_IPADDR_TYPE_V4 && p->port &&
+                zero_endpoint_ipv4(
+                    endpoint, sizeof(endpoint),
+                    IP2STR(&address->addr.u_addr.ip4), p->port)) {
+              printf("ZERO RUNTIME DISCOVERED %s\n", endpoint);
+              runtime_discovered = true;
+              break;
+            }
           }
+          if (runtime_discovered)
+            break;
         }
         mdns_query_results_free(found);
       }
@@ -380,8 +441,13 @@ void app_main(void) {
                                            .client_cert = cert,
                                            .client_key = key,
                                            .cert_common_name = "zero.local",
+                                           .disable_auto_reconnect = true,
                                            .reconnect_timeout_ms = 1000,
-                                           .network_timeout_ms = 10000,
+                                           .network_timeout_ms = 3000,
+                                           .keep_alive_enable = true,
+                                           .keep_alive_idle = 5,
+                                           .keep_alive_interval = 5,
+                                           .keep_alive_count = 3,
                                            .buffer_size = 2048,
                                            .task_stack = 8192};
       ws = esp_websocket_client_init(&cfg);
@@ -398,8 +464,16 @@ void app_main(void) {
     if (!connected)
       welcomed = false;
     was_connected = connected;
-    if (xQueueReceive(messages, message, 0) == pdTRUE)
+    char *message = NULL;
+    while (xQueueReceive(messages, &message, 0) == pdTRUE) {
       handle(message);
+      free(message);
+      message = NULL;
+    }
+    if (zero_result_due(&result_delivery, now) &&
+        send_message_id("capability.result", result_body,
+                        result_delivery.envelope_id))
+      zero_result_sent(&result_delivery, now);
     char audio_message[1024];
     if(xQueueReceive(audio_messages,audio_message,0)==pdTRUE)handle(audio_message);
     if (zero_button_update(&button_state, gpio_get_level(0) == 0, now) &&

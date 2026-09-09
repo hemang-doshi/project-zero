@@ -45,6 +45,7 @@ struct CommandCenterView: View {
 private struct ProjectSidebar: View {
     @ObservedObject var model: ZeroAppModel
     @Environment(\.openSettings) private var openSettings
+    @State private var inboxExpanded = false
     @State private var collapsedProjects: Set<String> = []
 
     var body: some View {
@@ -62,14 +63,18 @@ private struct ProjectSidebar: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     sectionLabel("PERSONAL")
-                    sidebarButton(id: "inbox", title: "Inbox", subtitle: "General conversation", icon: "tray")
+                    DisclosureGroup(isExpanded: $inboxExpanded) {
+                        ForEach(sortedThreads(model.threads.filter(\.inbox))) { thread in
+                            threadButton(thread, indentation: 17)
+                        }
+                    } label: {
+                        sidebarButton(id: "inbox", title: "Inbox", subtitle: "General conversation", icon: "tray")
+                    }
+                    .padding(.trailing, 9)
                     sidebarButton(
                         id: "attention", title: "Needs attention", subtitle: nil, icon: "exclamationmark.circle",
                         badge: model.approvals.count + model.actionableSkills.count
                     )
-                    ForEach(sortedThreads(model.threads.filter(\.inbox))) { thread in
-                        threadButton(thread, indentation: 17)
-                    }
 
                     sectionLabel("PROJECTS")
                     ForEach(model.projects.filter { !$0.removed }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) { project in
@@ -649,7 +654,7 @@ private struct TaskInspector: View {
         InspectorSection(title: "DISPLAY DELIVERY") {
             LabeledContent("Desk", value: model.deskState)
             LabeledContent("State", value: model.deliveryState?.uppercased() ?? "NONE")
-            if let trace = model.snapshot?.deliveries.first?.value {
+            if let trace = model.latestDelivery {
                 LabeledContent("Attempt", value: "\(trace.attempt)")
                 if let duration = trace.renderDurationMS { LabeledContent("Render", value: "\(duration) ms") }
                 if let revision = trace.revision { LabeledContent("Revision", value: "\(revision)") }
