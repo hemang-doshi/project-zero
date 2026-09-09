@@ -1,6 +1,6 @@
 # Current working snapshot
 
-Updated: **2026-09-09 21:42 IST**. Read [handoff.md](handoff.md) for durable
+Updated: **2026-09-09 21:47 IST**. Read [handoff.md](handoff.md) for durable
 architecture and recovery context. Every agent must refresh both files after
 substantive work.
 
@@ -25,8 +25,8 @@ pay-as-you-go route, silent fallback or automatic model call is allowed.
   acceptance claim.
 - Active implementation worktree:
   `/Users/hemangdoshi/Developer/project-zero/.worktrees/codex-v03-native-app`,
-  branch `codex/v03-native-app`, currently based at `ef84f27` with the final v0.3
-  checkpoint still dirty pending documentation reconciliation and commit.
+  branch `codex/v03-native-app`. The final implementation checkpoint is committed
+  at `c3b10bb`; this snapshot/handoff reconciliation follows it.
 - Source/build under test: product `0.3.0`, build `0.3.0-1`; protocol `0.1`,
   render schemas `0.1`/`0.2`, database level `2`.
 - Installed production remains `0.2.0-7`. Read-only verification at 21:42 IST

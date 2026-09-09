@@ -1,6 +1,6 @@
 # Project Zero — full project handoff
 
-Updated: **2026-09-09 21:42 IST**. Start with [AGENTS.md](AGENTS.md) and
+Updated: **2026-09-09 21:47 IST**. Start with [AGENTS.md](AGENTS.md) and
 [snapshot.md](snapshot.md). This document records durable architecture,
 boundaries, evidence and recovery context; the snapshot records the newest
 checkout/process/test state.
@@ -171,3 +171,6 @@ For a takeover: inspect git status, source/installed versions and processes; use
 only the `codex/v03-native-app` worktree; preserve the primary checkout’s unrelated
 files; run development with an explicit temporary `--data` path; and update this
 handoff plus snapshot before ending.
+
+The final implementation checkpoint is `c3b10bb`; the following documentation
+reconciliation commit only refreshes the operational handoff after that commit.
