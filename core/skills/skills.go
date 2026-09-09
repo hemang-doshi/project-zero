@@ -158,6 +158,19 @@ type ArtifactStore struct{ root string }
 
 func NewArtifactStore(root string) *ArtifactStore { return &ArtifactStore{root: root} }
 func (s *ArtifactStore) Root() string             { return s.root }
+func validDigest(digest string) bool {
+	if len(digest) != sha256.Size*2 {
+		return false
+	}
+	decoded, err := hex.DecodeString(digest)
+	return err == nil && len(decoded) == sha256.Size
+}
+func (s *ArtifactStore) Get(digest string) ([]byte, error) {
+	if !validDigest(digest) {
+		return nil, fmt.Errorf("invalid artifact digest")
+	}
+	return os.ReadFile(filepath.Join(s.root, "objects", digest))
+}
 func (s *ArtifactStore) Put(content []byte) (string, error) {
 	digestBytes := sha256.Sum256(content)
 	digest := hex.EncodeToString(digestBytes[:])
@@ -193,7 +206,7 @@ func safeSegment(value string) bool {
 	return value != "" && filepath.Base(value) == value && value != "." && value != ".."
 }
 func (s *ArtifactStore) ActivateProject(project, skill, digest string) error {
-	if !safeSegment(project) || !safeSegment(skill) || len(digest) != 64 {
+	if !safeSegment(project) || !safeSegment(skill) || !validDigest(digest) {
 		return fmt.Errorf("invalid activation target")
 	}
 	if _, err := os.Stat(filepath.Join(s.root, "objects", digest)); err != nil {
@@ -240,4 +253,33 @@ func (s *ArtifactStore) RollbackProject(project, skill string) error {
 		return err
 	}
 	return s.ActivateProject(project, skill, string(previous))
+}
+
+func (s *ArtifactStore) ActivateGlobal(skill, digest string) error {
+	if !safeSegment(skill) || !validDigest(digest) {
+		return fmt.Errorf("invalid global activation target")
+	}
+	if _, err := os.Stat(filepath.Join(s.root, "objects", digest)); err != nil {
+		return err
+	}
+	directory := filepath.Join(s.root, "active", "global")
+	if err := os.MkdirAll(directory, 0700); err != nil {
+		return err
+	}
+	temporary, err := os.CreateTemp(directory, ".pointer-")
+	if err != nil {
+		return err
+	}
+	name := temporary.Name()
+	defer os.Remove(name)
+	if err = temporary.Chmod(0600); err == nil {
+		_, err = temporary.WriteString(digest)
+	}
+	if closeErr := temporary.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(name, filepath.Join(directory, skill))
 }

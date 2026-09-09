@@ -18,18 +18,19 @@ type UICodexState struct {
 	Models         []codexbridge.Model  `json:"models"`
 	Threads        []CodexThreadSummary `json:"threads"`
 	Error          string               `json:"error,omitempty"`
+	Usage          any                  `json:"usage,omitempty"`
 }
 
 type UISnapshot struct {
-	Cursor           uint64            `json:"cursor"`
-	Release          release.Info      `json:"release"`
-	Focus            runtime.Session   `json:"focus"`
-	Projects         []runtime.Project `json:"projects"`
-	Nodes            []map[string]any  `json:"nodes"`
-	Deliveries       []map[string]any  `json:"deliveries"`
-	PendingApprovals []map[string]any  `json:"pending_approvals"`
-	Codex            UICodexState      `json:"codex"`
-	SkillSuggestions []any             `json:"skill_suggestions"`
+	Cursor           uint64                   `json:"cursor"`
+	Release          release.Info             `json:"release"`
+	Focus            runtime.Session          `json:"focus"`
+	Projects         []runtime.Project        `json:"projects"`
+	Nodes            []map[string]any         `json:"nodes"`
+	Deliveries       []map[string]any         `json:"deliveries"`
+	PendingApprovals []any                    `json:"pending_approvals"`
+	Codex            UICodexState             `json:"codex"`
+	SkillSuggestions []runtime.SkillCandidate `json:"skill_suggestions"`
 }
 
 func registerUIRoutes(mux *http.ServeMux, r *runtime.Runtime, hub *updates.Hub, codex CodexProvider, reply func(http.ResponseWriter, any), fail func(http.ResponseWriter, error)) {
@@ -59,6 +60,24 @@ func registerUIRoutes(mux *http.ServeMux, r *runtime.Runtime, hub *updates.Hub, 
 			fail(w, err)
 			return
 		}
+		pendingApprovals := make([]any, 0, len(approvals))
+		for _, approval := range approvals {
+			approval["source"] = "zero"
+			pendingApprovals = append(pendingApprovals, approval)
+		}
+		codexApprovals, err := r.CodexApprovals(q.Context(), true)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		for _, approval := range codexApprovals {
+			pendingApprovals = append(pendingApprovals, map[string]any{"source": "codex", "id": approval.ID, "method": approval.Method, "thread_id": approval.ThreadID, "turn_id": approval.TurnID, "item_id": approval.ItemID, "summary": approval.Summary, "status": approval.Status, "created_at": approval.CreatedAt})
+		}
+		skillSuggestions, err := r.SkillCandidates(q.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
 		codexState := UICodexState{Authentication: "unavailable", APIKey: false, Models: []codexbridge.Model{}, Threads: []CodexThreadSummary{}}
 		if codex != nil {
 			state := codex.Snapshot()
@@ -66,6 +85,9 @@ func registerUIRoutes(mux *http.ServeMux, r *runtime.Runtime, hub *updates.Hub, 
 			codexState.APIKey = state.Status.APIKey
 			codexState.Models = state.Status.Models
 			codexState.Error = state.Error
+			if state.Status.Usage != nil {
+				codexState.Usage = state.Status.Usage
+			}
 			if state.Running {
 				page, listErr := codex.ListThreads(q.Context(), false, "")
 				if listErr != nil {
@@ -75,7 +97,7 @@ func registerUIRoutes(mux *http.ServeMux, r *runtime.Runtime, hub *updates.Hub, 
 				}
 			}
 		}
-		reply(w, UISnapshot{Cursor: hub.Current(), Release: release.Current(), Focus: focus, Projects: projects, Nodes: nodes, Deliveries: deliveries, PendingApprovals: approvals, Codex: codexState, SkillSuggestions: []any{}})
+		reply(w, UISnapshot{Cursor: hub.Current(), Release: release.Current(), Focus: focus, Projects: projects, Nodes: nodes, Deliveries: deliveries, PendingApprovals: pendingApprovals, Codex: codexState, SkillSuggestions: skillSuggestions})
 	})
 	mux.HandleFunc("GET /v0.1/ui/changes", func(w http.ResponseWriter, q *http.Request) {
 		after, err := strconv.ParseUint(q.URL.Query().Get("after"), 10, 64)

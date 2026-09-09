@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -34,11 +35,20 @@ type ReasoningOption struct {
 }
 
 type Status struct {
-	Authentication string  `json:"authentication"`
-	APIKey         bool    `json:"api_key"`
-	LunaAvailable  bool    `json:"luna_available"`
-	SolAvailable   bool    `json:"sol_available"`
-	Models         []Model `json:"models"`
+	Authentication string        `json:"authentication"`
+	APIKey         bool          `json:"api_key"`
+	LunaAvailable  bool          `json:"luna_available"`
+	SolAvailable   bool          `json:"sol_available"`
+	Models         []Model       `json:"models"`
+	Usage          *UsageSummary `json:"usage,omitempty"`
+}
+
+type UsageSummary struct {
+	PlanType           string `json:"plan_type,omitempty"`
+	UsedPercent        *int   `json:"used_percent,omitempty"`
+	ResetsAt           *int64 `json:"resets_at,omitempty"`
+	WindowDurationMins *int64 `json:"window_duration_mins,omitempty"`
+	AvailableResets    int    `json:"available_resets"`
 }
 
 type ThreadStatus struct {
@@ -86,9 +96,13 @@ type ItemPage struct {
 }
 
 type Activity struct {
-	Kind  string          `json:"kind"`
-	Title string          `json:"title"`
-	Raw   json.RawMessage `json:"raw"`
+	ID         string          `json:"id,omitempty"`
+	Kind       string          `json:"kind"`
+	Title      string          `json:"title"`
+	Detail     string          `json:"detail,omitempty"`
+	Status     string          `json:"status,omitempty"`
+	DurationMS int64           `json:"duration_ms,omitempty"`
+	Raw        json.RawMessage `json:"raw"`
 }
 
 type Workload string
@@ -157,6 +171,30 @@ func (b *Bridge) Initialize(ctx context.Context) (Status, error) {
 	}
 	if !state.LunaAvailable || !state.SolAvailable {
 		return Status{}, fmt.Errorf("required exact Codex models with medium reasoning are unavailable; no fallback is permitted")
+	}
+	var usage struct {
+		RateLimits struct {
+			PlanType string `json:"planType"`
+			Primary  *struct {
+				UsedPercent        int    `json:"usedPercent"`
+				ResetsAt           *int64 `json:"resetsAt"`
+				WindowDurationMins *int64 `json:"windowDurationMins"`
+			} `json:"primary"`
+		} `json:"rateLimits"`
+		ResetCredits *struct {
+			AvailableCount int `json:"availableCount"`
+		} `json:"rateLimitResetCredits"`
+	}
+	if err := b.rpc.Call(ctx, "account/rateLimits/read", nil, &usage); err == nil {
+		summary := &UsageSummary{PlanType: usage.RateLimits.PlanType}
+		if usage.RateLimits.Primary != nil {
+			used := usage.RateLimits.Primary.UsedPercent
+			summary.UsedPercent, summary.ResetsAt, summary.WindowDurationMins = &used, usage.RateLimits.Primary.ResetsAt, usage.RateLimits.Primary.WindowDurationMins
+		}
+		if usage.ResetCredits != nil {
+			summary.AvailableResets = usage.ResetCredits.AvailableCount
+		}
+		state.Usage = summary
 	}
 	b.mu.Lock()
 	b.state = state
@@ -428,17 +466,64 @@ func (b *Bridge) markOwned(threadID, root string) {
 }
 
 func NormalizeItem(raw json.RawMessage) Activity {
-	var header struct {
-		Type string `json:"type"`
+	var item struct {
+		ID               string            `json:"id"`
+		Type             string            `json:"type"`
+		Text             string            `json:"text"`
+		Command          string            `json:"command"`
+		AggregatedOutput string            `json:"aggregatedOutput"`
+		Status           string            `json:"status"`
+		DurationMS       int64             `json:"durationMs"`
+		Summary          []string          `json:"summary"`
+		Content          []json.RawMessage `json:"content"`
+		Changes          []struct {
+			Path string `json:"path"`
+		} `json:"changes"`
 	}
-	if json.Unmarshal(raw, &header) != nil {
+	if json.Unmarshal(raw, &item) != nil {
 		return Activity{Kind: "unknown", Title: "Malformed Codex item", Raw: raw}
 	}
-	known := map[string]string{
-		"agentMessage": "Agent message", "commandExecution": "Command", "fileChange": "File change", "plan": "Plan", "reasoning": "Reasoning", "userMessage": "User message", "turnDiff": "Diff",
+	activity := Activity{ID: item.ID, Kind: item.Type, Status: item.Status, DurationMS: item.DurationMS, Raw: raw}
+	switch item.Type {
+	case "agentMessage":
+		activity.Title, activity.Detail = "Codex", item.Text
+	case "plan":
+		activity.Title, activity.Detail = "Plan", item.Text
+	case "reasoning":
+		activity.Title, activity.Detail = "Reasoning", strings.Join(item.Summary, "\n")
+	case "commandExecution":
+		activity.Title, activity.Detail = "Command", item.Command
+		if item.Status != "" {
+			activity.Title += " " + item.Status
+		}
+	case "fileChange":
+		paths := make([]string, 0, len(item.Changes))
+		for _, change := range item.Changes {
+			if change.Path != "" {
+				paths = append(paths, change.Path)
+			}
+		}
+		activity.Title = fmt.Sprintf("%d files changed", len(paths))
+		activity.Detail = strings.Join(paths, "\n")
+	case "userMessage":
+		activity.Title = "You"
+		var parts []string
+		for _, rawContent := range item.Content {
+			var content struct {
+				Text string `json:"text"`
+			}
+			if json.Unmarshal(rawContent, &content) == nil && content.Text != "" {
+				parts = append(parts, content.Text)
+			}
+		}
+		activity.Detail = strings.Join(parts, "\n")
+	case "turnDiff":
+		activity.Title = "Diff"
+	default:
+		return Activity{ID: item.ID, Kind: "unknown", Title: "Unsupported Codex item", Raw: raw}
 	}
-	if title, ok := known[header.Type]; ok {
-		return Activity{Kind: header.Type, Title: title, Raw: raw}
+	if len(activity.Detail) > 8192 {
+		activity.Detail = activity.Detail[:8192]
 	}
-	return Activity{Kind: "unknown", Title: "Unsupported Codex item", Raw: raw}
+	return activity
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -80,6 +81,32 @@ func TestArtifactActivationIsAtomicScopedAndRollbackable(t *testing.T) {
 	}
 	if _, err = os.Stat(filepath.Join(store.Root(), "objects", candidate)); err != nil {
 		t.Fatal("immutable object missing")
+	}
+	if body, err := store.Get(candidate); err != nil || string(body) != "---\nname: review\ndescription: improved\n---\nimproved\n" {
+		t.Fatalf("immutable object read: %q %v", body, err)
+	}
+	if err = store.ActivateGlobal("review", candidate); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := os.ReadFile(filepath.Join(store.Root(), "active", "global", "review")); err != nil || string(body) != candidate {
+		t.Fatalf("global pointer: %q %v", body, err)
+	}
+}
+
+func TestArtifactStoreRejectsNonHexDigestAndUnsafeSegments(t *testing.T) {
+	store := NewArtifactStore(t.TempDir())
+	badDigest := "../../" + strings.Repeat("a", 58)
+	if validDigest(badDigest) {
+		t.Fatal("path-like digest accepted")
+	}
+	if validDigest(strings.Repeat("z", 64)) {
+		t.Fatal("non-hex digest accepted")
+	}
+	if err := store.ActivateProject("../project", "review", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); err == nil {
+		t.Fatal("unsafe project accepted")
+	}
+	if err := store.ActivateGlobal("review", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"); err == nil {
+		t.Fatal("non-hex digest accepted")
 	}
 }
 

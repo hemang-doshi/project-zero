@@ -12,6 +12,8 @@ import (
 
 type CodexProvider interface {
 	SetChangePublisher(func(string, any))
+	SetApprovalHandlers(func(codexbridge.PendingApproval), func([]string))
+	RespondApproval(string, string) error
 	Snapshot() codexbridge.SupervisorState
 	ListThreads(context.Context, bool, string) (codexbridge.ThreadPage, error)
 	ReadThread(context.Context, string) (codexbridge.Thread, error)
@@ -33,26 +35,47 @@ type CodexThreadSummary struct {
 	ReadOnly  bool   `json:"read_only"`
 }
 
+func canonicalProjectPath(path string) string {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return filepath.Clean(path)
+	}
+	if resolved, resolveErr := filepath.EvalSymlinks(absolute); resolveErr == nil {
+		absolute = resolved
+	}
+	return filepath.Clean(absolute)
+}
+
 func groupCodexThreads(threads []codexbridge.Thread, projects []runtime.Project, provider CodexProvider) []CodexThreadSummary {
 	paths := make(map[string]string, len(projects))
 	for _, project := range projects {
-		if clean, err := filepath.Abs(project.Path); err == nil {
-			paths[filepath.Clean(clean)] = project.ID
-		}
+		paths[canonicalProjectPath(project.Path)] = project.ID
 	}
 	out := make([]CodexThreadSummary, 0, len(threads))
 	for _, thread := range threads {
-		clean, err := filepath.Abs(thread.Cwd)
-		projectID := ""
-		if err == nil {
-			projectID = paths[filepath.Clean(clean)]
-		}
+		projectID := paths[canonicalProjectPath(thread.Cwd)]
 		out = append(out, CodexThreadSummary{Thread: thread, ProjectID: projectID, Inbox: projectID == "", ReadOnly: !provider.CanMutate(thread)})
 	}
 	return out
 }
 
 func registerCodexRoutes(mux *http.ServeMux, r *runtime.Runtime, provider CodexProvider, reply func(http.ResponseWriter, any), fail func(http.ResponseWriter, error)) {
+	mux.HandleFunc("GET /v0.1/skills", func(w http.ResponseWriter, q *http.Request) {
+		candidates, err := r.SkillCandidates(q.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		reply(w, map[string]any{"data": candidates})
+	})
+	mux.HandleFunc("GET /v0.1/skills/{candidate_id}", func(w http.ResponseWriter, q *http.Request) {
+		candidate, err := r.SkillCandidate(q.Context(), q.PathValue("candidate_id"))
+		if err != nil {
+			fail(w, fmt.Errorf("VALIDATION: skill candidate not found"))
+			return
+		}
+		reply(w, candidate)
+	})
 	mux.HandleFunc("POST /v0.1/routing/decision", func(w http.ResponseWriter, q *http.Request) {
 		var body struct {
 			Text      string `json:"text"`
@@ -124,6 +147,12 @@ func registerCodexRoutes(mux *http.ServeMux, r *runtime.Runtime, provider CodexP
 			fail(w, err)
 			return
 		}
+		projects, err := r.Projects(q.Context())
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		grouped := groupCodexThreads([]codexbridge.Thread{thread}, projects, provider)
 		turns, err := provider.ListTurns(q.Context(), threadID, q.URL.Query().Get("turn_cursor"))
 		if err != nil {
 			fail(w, err)
@@ -139,7 +168,7 @@ func registerCodexRoutes(mux *http.ServeMux, r *runtime.Runtime, provider CodexP
 			activities = append(activities, codexbridge.NormalizeItem(item.Item))
 		}
 		reply(w, map[string]any{
-			"thread": thread, "read_only": !provider.CanMutate(thread),
+			"thread": grouped[0], "read_only": grouped[0].ReadOnly,
 			"turns": turns.Data, "turns_next_cursor": turns.NextCursor,
 			"items": items.Data, "activities": activities, "items_next_cursor": items.NextCursor,
 		})

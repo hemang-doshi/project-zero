@@ -16,6 +16,7 @@ import (
 	"projectzero.local/zero/core/release"
 	"projectzero.local/zero/core/runtime"
 	"projectzero.local/zero/core/updates"
+	codexbridge "projectzero.local/zero/integrations/codex"
 	"strings"
 	"sync"
 	"time"
@@ -207,7 +208,34 @@ func ServeUnixWithCodex(ctx context.Context, r *runtime.Runtime, path string, ca
 			fail(w, err)
 			return
 		}
-		reply(w, map[string]any{"nodes": nodes, "node_profiles": profiles, "version": "0.1", "audit_chain": "VALID", "status": "RUNNING", "release": release.Current(), "socket": path, "data_directory": filepath.Dir(path)})
+		deliveries, err := r.List(q.Context(), "delivery_traces")
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		pendingCodex, err := r.CodexApprovals(q.Context(), true)
+		if err != nil {
+			fail(w, err)
+			return
+		}
+		voiceModel := filepath.Join(filepath.Dir(path), "models", "parakeet-unified-en-0.6b-coreml")
+		voiceState := "missing"
+		if info, statErr := os.Stat(voiceModel); statErr == nil && info.IsDir() {
+			voiceState = "installed"
+		}
+		codexState := codexbridge.SupervisorState{Status: codexbridge.Status{APIKey: false}}
+		if codex != nil {
+			codexState = codex.Snapshot()
+		}
+		reply(w, map[string]any{
+			"nodes": nodes, "node_profiles": profiles, "deliveries": deliveries,
+			"version": "0.1", "audit_chain": "VALID", "status": "RUNNING", "release": release.Current(),
+			"socket": path, "data_directory": filepath.Dir(path),
+			"change_channel": map[string]any{"cursor": hub.Current(), "retained": 1024},
+			"codex":          codexState, "pending_codex_approvals": len(pendingCodex),
+			"voice":   map[string]any{"engine": "FluidAudio", "version": "0.15.6", "model_state": voiceState, "audio_retention": "none"},
+			"billing": map[string]any{"authentication": codexState.Status.Authentication, "api_key": false, "pay_as_you_go": false, "usage": codexState.Status.Usage},
+		})
 	})
 	mux.HandleFunc("GET /v0.1/session", func(w http.ResponseWriter, q *http.Request) {
 		v, e := r.Session(q.Context())
@@ -237,7 +265,7 @@ func ServeUnixWithCodex(ctx context.Context, r *runtime.Runtime, path string, ca
 			fail(w, e)
 			return
 		}
-		if strings.HasPrefix(v.Op, "codex.") && out.Status == "QUEUED" {
+		if (strings.HasPrefix(v.Op, "codex.") || strings.HasPrefix(v.Op, "skill.")) && out.Status == "QUEUED" {
 			codexCommands.Submit(v)
 		}
 		reply(w, out)

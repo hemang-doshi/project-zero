@@ -35,3 +35,13 @@ button is not a Zero action input. Physical BOOT pause behavior was user-confirm
 Prototype limitation: unique device keys persist in NVS, but physical flash
 extraction is not prevented because irreversible flash-encryption/secure-boot
 eFuses are intentionally untouched. Revoke a lost or compromised node.
+
+## v0.3 transport build
+
+The v0.3 firmware changes WebSocket teardown and control-message flow but does
+not change protocol `0.1`, render schema `0.2`, the display wiring, provisioning,
+or recovery offsets. Do not flash it merely because host tests pass. Before the
+application-region update, reverify the private full-flash backup and checksum.
+Write only the application region at offset `0x10000`; never erase NVS or replace
+paired keys to bypass a reconnect failure. The separate display-band investigation
+is outside this release and must remain untouched.

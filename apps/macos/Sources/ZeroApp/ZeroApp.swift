@@ -22,6 +22,7 @@ struct ZeroApp: App {
     var body: some Scene {
         Window("Project Zero", id: "command-center") {
             CommandCenterView(model: model)
+                .task { model.start() }
         }
         .defaultSize(width: 1180, height: 760)
         .windowResizability(.contentMinSize)
@@ -34,10 +35,12 @@ struct ZeroApp: App {
 
         MenuBarExtra {
             CompactMenu(model: model)
+                .task { model.start() }
         } label: {
-            TimelineView(.periodic(from: .now, by: 1)) { timeline in
-                Label(menuTitle(at: timeline.date), systemImage: model.connected ? "circle.dotted" : "bolt.slash")
-            }
+            Label(
+                MenuBarLabelPresentation.title(connected: model.connected, hasApprovals: !model.approvals.isEmpty),
+                systemImage: model.connected ? "circle.dotted" : "bolt.slash"
+            )
         }
 
         Settings {
@@ -64,11 +67,6 @@ struct ZeroApp: App {
         }
     }
 
-    private func menuTitle(at date: Date) -> String {
-        guard model.connected else { return "Zero offline" }
-        let elapsed = FocusDurationFormatter.string(milliseconds: model.elapsed(at: date))
-        return "Zero \(elapsed)\(model.approvals.isEmpty ? "" : " •")"
-    }
 }
 
 private struct CompactMenu: View {
@@ -77,7 +75,7 @@ private struct CompactMenu: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { timeline in
+        TimelineView(.periodic(from: Date(timeIntervalSinceReferenceDate: 0), by: 1)) { timeline in
             VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Circle().fill(model.focus?.state == "RUNNING" ? DesignTokens.green : DesignTokens.amber).frame(width: 7, height: 7)

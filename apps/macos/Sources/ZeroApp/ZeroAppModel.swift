@@ -19,6 +19,7 @@ final class ZeroAppModel: ObservableObject {
     @Published private(set) var voiceModelsReady = false
     @Published private(set) var voiceDownloadProgress: Double?
     @Published private(set) var voiceCapturing = false
+    @Published private(set) var threadDetail: CodexThreadDetail?
 
     let socketPath: String
     private let client: ZeroAPIClient
@@ -29,6 +30,8 @@ final class ZeroAppModel: ObservableObject {
     private let voiceHUD: VoiceHUDController
     private var hotKey: GlobalPushToTalkHotKey?
     private var voiceDownloadTask: Task<Void, Never>?
+    private var updateTask: Task<Void, Never>?
+    private var started = false
 
     struct PendingCommand: Codable {
         let id: UUID
@@ -51,7 +54,12 @@ final class ZeroAppModel: ObservableObject {
         if let data = UserDefaults.standard.data(forKey: "pending:" + socketPath) {
             pending = try? JSONDecoder().decode(PendingCommand.self, from: data)
         }
-        Task { [weak self] in await self?.runUpdates() }
+    }
+
+    func start() {
+        guard !started else { return }
+        started = true
+        updateTask = Task { [weak self] in await self?.runUpdates() }
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -75,6 +83,8 @@ final class ZeroAppModel: ObservableObject {
     var focus: FocusSession? { snapshot?.focus }
     var projects: [ProjectSummary] { snapshot?.projects ?? [] }
     var approvals: [ApprovalSummary] { snapshot?.pendingApprovals ?? [] }
+    var skillSuggestions: [SkillCandidateDTO] { snapshot?.skillSuggestions ?? [] }
+    var actionableSkills: [SkillCandidateDTO] { skillSuggestions.filter { $0.status == "SUGGESTED" || $0.status == "READY" } }
     var threads: [CodexThreadSummary] { snapshot?.codex.threads ?? [] }
     var selectedThread: CodexThreadSummary? {
         guard selectedSidebarID.hasPrefix("thread:") else { return nil }
@@ -87,6 +97,19 @@ final class ZeroAppModel: ObservableObject {
     }
     var deskState: String { snapshot?.nodes.first?.status ?? "OFFLINE" }
     var isDevelopmentProfile: Bool { !socketPath.hasSuffix("/Library/Application Support/ProjectZero/zero.sock") }
+
+    func loadSelectedThread() async {
+        guard let thread = selectedThread else {
+            threadDetail = nil
+            return
+        }
+        do {
+            threadDetail = try await client.codexThread(id: thread.id)
+        } catch {
+            threadDetail = nil
+            self.error = error.localizedDescription
+        }
+    }
 
     func elapsed(at date: Date) -> Int64 {
         guard let focus else { return 0 }
@@ -107,12 +130,55 @@ final class ZeroAppModel: ObservableObject {
     }
 
     func respond(to approval: ApprovalSummary, approve: Bool) async {
-        await command(approve ? "approvals.approve" : "approvals.deny", body: ["id": .string(approval.id)])
+        if approval.source == "codex" {
+            await command("codex.approval.respond", body: ["approval_id": .string(approval.id), "decision": .string(approve ? "approve" : "deny")])
+        } else {
+            await command(approve ? "approvals.approve" : "approvals.deny", body: ["id": .string(approval.id)])
+        }
+    }
+
+    func startEvolution(_ candidate: SkillCandidateDTO) async {
+        await command("skill.evolution.start", body: ["candidate_id": .string(candidate.id), "approved": .bool(true), "budget": .number(12)])
+    }
+
+    func activate(_ candidate: SkillCandidateDTO) async {
+        await command("skill.candidate.activate", body: ["candidate_id": .string(candidate.id), "confirmed": .bool(true)])
+    }
+
+    func reject(_ candidate: SkillCandidateDTO) async {
+        await command("skill.candidate.reject", body: ["candidate_id": .string(candidate.id)])
+    }
+
+    func rollback(_ candidate: SkillCandidateDTO) async {
+        await command("skill.candidate.rollback", body: ["candidate_id": .string(candidate.id), "confirmed": .bool(true)])
+    }
+
+    func promoteGlobal(_ candidate: SkillCandidateDTO) async {
+        await command("skill.candidate.promote_global", body: ["candidate_id": .string(candidate.id), "confirmed": .bool(true)])
+    }
+
+    func cancelEvolution(_ candidate: SkillCandidateDTO) async {
+        guard let threadID = candidate.threadID, let turnID = candidate.turnID else { return }
+        await command("codex.turn.interrupt", body: ["thread_id": .string(threadID), "turn_id": .string(turnID)])
     }
 
     func retryPending() async {
         guard let pending else { return }
         await deliver(pending)
+    }
+
+    func confirmProposal() async { await sendComposer() }
+
+    func dismissProposal() {
+        pendingProposal = nil
+        error = ""
+    }
+
+    func interruptSelectedTask() async {
+        guard let thread = selectedThread, !thread.readOnly, let turnID = threadDetail?.activeTurnID else { return }
+        if await command("codex.turn.interrupt", body: ["thread_id": .string(thread.id), "turn_id": .string(turnID)]) {
+            await loadSelectedThread()
+        }
     }
 
     func sendComposer() async {
@@ -249,8 +315,25 @@ final class ZeroAppModel: ObservableObject {
             error = "Select a registered project before starting Sol."
             return
         }
+        let action = ThreadContinuationPlanner.action(thread: selectedThread, activeTurnID: threadDetail?.activeTurnID)
+        if case .blocked = action {
+            error = selectedThread?.readOnly == true ? "This externally active Codex task is read-only in Project Zero." : "The active turn is not yet available; refresh before steering it."
+            return
+        }
+        if case .steer(let threadID, let turnID) = action {
+            let steerCommand = UUID()
+            guard await command("codex.turn.steer", body: ["thread_id": .string(threadID), "turn_id": .string(turnID), "prompt": .string(prompt)], id: steerCommand) else { return }
+            if await completedOperation(steerCommand) != nil {
+                composer = ""
+                pendingProposal = nil
+                await loadSelectedThread()
+            }
+            return
+        }
         let threadCommand = UUID()
-        guard await command("codex.thread.start", body: ["project_id": .string(projectID), "workload": .string("sol_coding")], id: threadCommand) else { return }
+        var threadBody: [String: JSONValue] = ["project_id": .string(projectID), "workload": .string("sol_coding")]
+        if case .resume(let existingID) = action { threadBody["thread_id"] = .string(existingID) }
+        guard await command("codex.thread.start", body: threadBody, id: threadCommand) else { return }
         guard let thread = await completedOperation(threadCommand), case .object(let result)? = thread.result, case .string(let threadID)? = result["thread_id"] else { return }
         let turnCommand = UUID()
         guard await command("codex.turn.start", body: [
@@ -260,6 +343,8 @@ final class ZeroAppModel: ObservableObject {
         if await completedOperation(turnCommand) != nil {
             composer = ""
             pendingProposal = nil
+            selectedSidebarID = "thread:\(threadID)"
+            await loadSelectedThread()
         }
     }
 
@@ -303,7 +388,10 @@ final class ZeroAppModel: ObservableObject {
                         deliveryState = state
                         deliveryObservedAt = Date()
                     }
-                    if needsSnapshot { try await hydrate() }
+                    if needsSnapshot {
+                        try await hydrate()
+                        await loadSelectedThread()
+                    }
                 }
             } catch {
                 connected = false

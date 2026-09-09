@@ -34,11 +34,26 @@ final class AppSupportTests: XCTestCase {
         XCTAssertEqual(MenuAction.allCases, [.toggleFocus, .openApp, .settings, .quitInterface])
         XCTAssertFalse(AppLifecyclePolicy.terminatesWhenLastWindowClosed)
         XCTAssertFalse(AppLifecyclePolicy.quitTerminatesDaemon)
+        XCTAssertEqual(MenuBarLabelPresentation.title(connected: true, hasApprovals: false), "Zero")
+        XCTAssertEqual(MenuBarLabelPresentation.title(connected: true, hasApprovals: true), "Zero •")
+        XCTAssertEqual(MenuBarLabelPresentation.title(connected: false, hasApprovals: true), "Zero offline •")
     }
 
     func testQueuedDeliveryShowsSavedWaitingAfterOneSecond() {
         XCTAssertEqual(DeliveryPresentation.message(state: "queued", ageMilliseconds: 999), "Saved")
         XCTAssertEqual(DeliveryPresentation.message(state: "queued", ageMilliseconds: 1_000), "Saved · waiting for desk")
         XCTAssertEqual(DeliveryPresentation.message(state: "acknowledged", ageMilliseconds: 5_000), "Desk acknowledged")
+    }
+
+    func testSelectedTaskContinuationNeverMutatesAnExternalActiveTask() {
+        XCTAssertEqual(ThreadContinuationPlanner.action(thread: nil, activeTurnID: nil), .newThread)
+        XCTAssertEqual(ThreadContinuationPlanner.action(thread: thread(status: "idle", readOnly: false), activeTurnID: nil), .resume(threadID: "t"))
+        XCTAssertEqual(ThreadContinuationPlanner.action(thread: thread(status: "active", readOnly: false), activeTurnID: "u"), .steer(threadID: "t", turnID: "u"))
+        XCTAssertEqual(ThreadContinuationPlanner.action(thread: thread(status: "active", readOnly: true), activeTurnID: "u"), .blocked)
+        XCTAssertEqual(ThreadContinuationPlanner.action(thread: thread(status: "active", readOnly: false), activeTurnID: nil), .blocked)
+    }
+
+    private func thread(status: String, readOnly: Bool) -> CodexThreadSummary {
+        CodexThreadSummary(id: "t", name: "Task", preview: "", cwd: "/repo", model: "gpt-5.6-sol", reasoningEffort: "medium", status: CodexThreadStatus(type: status, activeFlags: nil), createdAt: 1, updatedAt: 2, projectID: "zero", inbox: false, readOnly: readOnly)
     }
 }

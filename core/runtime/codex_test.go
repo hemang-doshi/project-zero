@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestCodexOperationIsDurableIdempotentAndNeverReacquired(t *testing.T) {
@@ -30,6 +31,43 @@ func TestCodexOperationIsDurableIdempotentAndNeverReacquired(t *testing.T) {
 	}
 	if err = r.CompleteCodexOperation(context.Background(), "codex-command", CodexUncertain, nil, "process exited before response"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCodexApprovalPersistsAndExpiresAcrossAppServerRestart(t *testing.T) {
+	r := openTest(t, filepath.Join(t.TempDir(), "zero.db"))
+	approval := CodexApproval{ID: "approval-1", Method: "item/commandExecution/requestApproval", ThreadID: "thread-1", TurnID: "turn-1", ItemID: "item-1", Summary: "run tests", Status: CodexApprovalPending, CreatedAt: time.Unix(100, 0).UTC()}
+	if err := r.CreateCodexApproval(context.Background(), approval); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := r.CodexApprovals(context.Background(), true)
+	if err != nil || len(pending) != 1 || pending[0].Status != CodexApprovalPending {
+		t.Fatalf("pending approvals: %#v %v", pending, err)
+	}
+	if err = r.ExpirePendingCodexApprovals(context.Background(), "app server restarted"); err != nil {
+		t.Fatal(err)
+	}
+	pending, err = r.CodexApprovals(context.Background(), true)
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("expired approval remained pending: %#v %v", pending, err)
+	}
+	all, err := r.CodexApprovals(context.Background(), false)
+	if err != nil || len(all) != 1 || all[0].Status != CodexApprovalExpired {
+		t.Fatalf("approval lineage: %#v %v", all, err)
+	}
+}
+
+func TestCodexApprovalResolutionIsTerminal(t *testing.T) {
+	r := openTest(t, filepath.Join(t.TempDir(), "zero.db"))
+	approval := CodexApproval{ID: "approval-1", Method: "item/fileChange/requestApproval", ThreadID: "thread-1", TurnID: "turn-1", ItemID: "item-1", Status: CodexApprovalPending, CreatedAt: time.Now().UTC()}
+	if err := r.CreateCodexApproval(context.Background(), approval); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ResolveCodexApproval(context.Background(), approval.ID, CodexApprovalDenied); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ResolveCodexApproval(context.Background(), approval.ID, CodexApprovalApproved); err == nil {
+		t.Fatal("terminal approval was resolved twice")
 	}
 }
 

@@ -69,6 +69,31 @@ public enum AppLifecyclePolicy {
     public static let quitTerminatesDaemon = false
 }
 
+public enum MenuBarLabelPresentation {
+    public static func title(connected: Bool, hasApprovals: Bool) -> String {
+        (connected ? "Zero" : "Zero offline") + (hasApprovals ? " •" : "")
+    }
+}
+
+public enum ThreadContinuationAction: Equatable, Sendable {
+    case newThread
+    case resume(threadID: String)
+    case steer(threadID: String, turnID: String)
+    case blocked
+}
+
+public enum ThreadContinuationPlanner {
+    public static func action(thread: CodexThreadSummary?, activeTurnID: String?) -> ThreadContinuationAction {
+        guard let thread else { return .newThread }
+        guard !thread.readOnly else { return .blocked }
+        if thread.status.type == "active" || thread.status.type == "inProgress" || thread.status.type == "running" {
+            guard let activeTurnID else { return .blocked }
+            return .steer(threadID: thread.id, turnID: activeTurnID)
+        }
+        return .resume(threadID: thread.id)
+    }
+}
+
 public enum DeliveryPresentation {
     public static func message(state: String, ageMilliseconds: Int64) -> String {
         if state == "acknowledged" { return "Desk acknowledged" }

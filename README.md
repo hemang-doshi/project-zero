@@ -1,8 +1,9 @@
 # Project Zero
 
-A personal, local-first environment runtime. This repository implements the
-v0.1 foundation and dedicated ESP32 desk-node path from PROJECT_ZERO_SPEC.md.
-The authoritative state is in zerod, not the CLI or display.
+A personal, local-first environment runtime. The current source implements the
+v0.3 native macOS command center and dedicated ESP32 desk-node path from
+PROJECT_ZERO_SPEC.md. The authoritative state is in `zerod`, not the app, CLI,
+Codex process, or display.
 
 ## Build and test
 
@@ -94,20 +95,27 @@ The firmware initially displays its key fingerprint and accepts `CSR` over
 supplies a signed enrollment certificate, CA, runtime endpoint, timestamp, and
 Wi-Fi credentials over the owner-controlled USB connection.
 
-Real hardware acceptance, interruption tests, and the 24-hour soak are tracked
-separately from software tests. See the implementation plan and evidence files;
-building firmware alone does not establish a completed physical milestone.
+Real hardware latency and interruption acceptance are tracked separately from
+software tests. The former time-based soak gate was waived; building firmware
+alone still does not establish a completed physical milestone.
 
 ## Current acceptance status
 
-The physical manual session loop is working and user-confirmed. The 24-hour
-hardware soak is in progress; this is not yet an accepted v0.1 release.
-See [acceptance evidence](docs/evidence/2026-09-08-acceptance.md) for verified
-results and remaining work.
+The installed release remains v0.2 build 7 while v0.3 is verified in an isolated
+worktree. The signed native app and host/simulator tests pass, but the real desk
+still needs the 50-command latency and Wi-Fi reconnect gates. Luna also remains
+fail-closed until its repository-isolation test passes. These are release gates,
+not conditions that a successful build can waive.
 
-## v0.2 development preview
+## v0.3 native development
 
-Independent project/context, local intents, Git status, native menu bar and
-focus-reminder development now proceeds while Codex observation remains
-unavailable. See [development setup](docs/runbooks/v02-development.md). The
-preview uses separate data and does not replace the physical v0.1 runtime.
+The normal SwiftUI window is the main cockpit; the menu companion is limited to
+status, approvals and quick focus control. The supervised Codex App Server uses
+ChatGPT authentication only, with exact Luna/Sol routes and no API-key fallback.
+Push-to-talk transcription is local through FluidAudio 0.15.6. See the
+[v0.3 development runbook](docs/runbooks/v03-development.md); isolated runs do
+not replace the installed runtime.
+
+Release operators must also read the [v0.3 installation](docs/runbooks/v03-installation.md),
+[privacy boundary](docs/runbooks/v03-privacy.md), and
+[current acceptance record](docs/evidence/2026-09-09-v03-acceptance.md).

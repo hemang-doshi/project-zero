@@ -91,12 +91,26 @@ public struct DeliveryRecord: Codable, Identifiable, Sendable {
 
 public struct ApprovalSummary: Codable, Identifiable, Sendable {
     public let id: String
-    public let node: String
-    public let capability: String
-    public let input: JSONValue
-    public let hash: String
+    public let source: String?
+    public let node: String?
+    public let capability: String?
+    public let input: JSONValue?
+    public let hash: String?
     public let status: String
-    public let deadline: String
+    public let deadline: String?
+    public let method: String?
+    public let threadID: String?
+    public let turnID: String?
+    public let itemID: String?
+    public let summary: String?
+    public let createdAt: String?
+    enum CodingKeys: String, CodingKey {
+        case id, source, node, capability, input, hash, status, deadline, method, summary
+        case threadID = "thread_id"
+        case turnID = "turn_id"
+        case itemID = "item_id"
+        case createdAt = "created_at"
+    }
 }
 
 public struct CodexUIState: Codable, Sendable {
@@ -105,7 +119,8 @@ public struct CodexUIState: Codable, Sendable {
     public let models: [CodexModelSummary]
     public let threads: [CodexThreadSummary]
     public let error: String?
-    enum CodingKeys: String, CodingKey { case authentication, apiKey = "api_key", models, threads, error }
+    public let usage: JSONValue?
+    enum CodingKeys: String, CodingKey { case authentication, apiKey = "api_key", models, threads, error, usage }
 }
 
 public struct CodexReasoningOption: Codable, Sendable {
@@ -146,6 +161,42 @@ public struct CodexThreadSummary: Codable, Identifiable, Sendable {
     }
 }
 
+public struct CodexTurnSummary: Codable, Identifiable, Sendable {
+    public let id: String
+    public let status: String
+}
+
+public struct CodexActivity: Codable, Identifiable, Sendable {
+    public let id: String?
+    public let kind: String
+    public let title: String
+    public let detail: String?
+    public let status: String?
+    public let durationMS: Int64?
+    public let raw: JSONValue
+    enum CodingKeys: String, CodingKey { case id, kind, title, detail, status, raw; case durationMS = "duration_ms" }
+}
+
+public struct CodexThreadDetail: Codable, Sendable {
+    public let thread: CodexThreadSummary
+    public let readOnly: Bool
+    public let turns: [CodexTurnSummary]
+    public let turnsNextCursor: String?
+    public let items: [JSONValue]
+    public let activities: [CodexActivity]
+    public let itemsNextCursor: String?
+    enum CodingKeys: String, CodingKey {
+        case thread, turns, items, activities
+        case readOnly = "read_only"
+        case turnsNextCursor = "turns_next_cursor"
+        case itemsNextCursor = "items_next_cursor"
+    }
+
+    public var activeTurnID: String? {
+        turns.first { $0.status == "inProgress" || $0.status == "active" || $0.status == "running" }?.id
+    }
+}
+
 public struct RouteDecisionDTO: Codable, Sendable {
     public let route: String
     public let model: String
@@ -170,6 +221,55 @@ public struct CodexOperationDTO: Codable, Sendable {
     public let error: String?
 }
 
+public struct SkillEvaluationDTO: Codable, Sendable {
+    public let constraintsPassed: Bool
+    public let criticalRegressions: Int
+    public let baselineHoldout: Double
+    public let candidateHoldout: Double
+    enum CodingKeys: String, CodingKey {
+        case constraintsPassed = "constraints_passed"
+        case criticalRegressions = "critical_regressions"
+        case baselineHoldout = "baseline_holdout"
+        case candidateHoldout = "candidate_holdout"
+    }
+}
+
+public struct SkillCandidateDTO: Codable, Identifiable, Sendable {
+    public let id: String
+    public let projectID: String
+    public let skill: String
+    public let status: String
+    public let evidenceIDs: [String]
+    public let baselineDigest: String
+    public let candidateDigest: String?
+    public let budget: Int?
+    public let turnsUsed: Int?
+    public let threadID: String?
+    public let turnID: String?
+    public let evaluation: SkillEvaluationDTO?
+    public let error: String?
+    public let globallyPromoted: Bool?
+    public let createdAt: String
+    public let updatedAt: String
+    enum CodingKeys: String, CodingKey {
+        case id, skill, status, budget, evaluation, error
+        case projectID = "project_id"
+        case evidenceIDs = "evidence_ids"
+        case baselineDigest = "baseline_digest"
+        case candidateDigest = "candidate_digest"
+        case turnsUsed = "turns_used"
+        case threadID = "thread_id"
+        case turnID = "turn_id"
+        case createdAt = "created_at"
+        case updatedAt = "updated_at"
+        case globallyPromoted = "globally_promoted"
+    }
+}
+
+public struct SkillCandidatePageDTO: Codable, Sendable {
+    public let data: [SkillCandidateDTO]
+}
+
 public struct UISnapshot: Codable, Sendable {
     public let cursor: UInt64
     public let release: ReleaseInfo
@@ -179,7 +279,7 @@ public struct UISnapshot: Codable, Sendable {
     public let deliveries: [DeliveryRecord]
     public let pendingApprovals: [ApprovalSummary]
     public let codex: CodexUIState
-    public let skillSuggestions: [JSONValue]
+    public let skillSuggestions: [SkillCandidateDTO]
     enum CodingKeys: String, CodingKey { case cursor, release, focus, projects, nodes, deliveries, codex, pendingApprovals = "pending_approvals", skillSuggestions = "skill_suggestions" }
 }
 

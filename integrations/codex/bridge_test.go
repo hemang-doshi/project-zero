@@ -1,6 +1,7 @@
 package codex
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -88,9 +89,10 @@ func (f *fakeRPC) Notify(method string, _ any) error { f.notes = append(f.notes,
 
 func TestBootstrapAcceptsChatGPTAndExactModels(t *testing.T) {
 	fake := &fakeRPC{responses: map[string]json.RawMessage{
-		"initialize":   json.RawMessage(`{"userAgent":"codex-cli/0.153.4","codexHome":"/private","platformFamily":"unix","platformOs":"macos"}`),
-		"account/read": json.RawMessage(`{"account":{"type":"chatgpt","email":"x@example.test","planType":"plus"},"requiresOpenaiAuth":true}`),
-		"model/list":   json.RawMessage(`{"data":[{"id":"luna","model":"gpt-5.6-luna","displayName":"Luna","description":"","hidden":false,"isDefault":false,"defaultReasoningEffort":"medium","supportedReasoningEfforts":[{"reasoningEffort":"medium","description":""}]},{"id":"sol","model":"gpt-5.6-sol","displayName":"Sol","description":"","hidden":false,"isDefault":false,"defaultReasoningEffort":"low","supportedReasoningEfforts":[{"reasoningEffort":"medium","description":""}]}]}`),
+		"initialize":              json.RawMessage(`{"userAgent":"codex-cli/0.153.4","codexHome":"/private","platformFamily":"unix","platformOs":"macos"}`),
+		"account/read":            json.RawMessage(`{"account":{"type":"chatgpt","email":"x@example.test","planType":"plus"},"requiresOpenaiAuth":true}`),
+		"model/list":              json.RawMessage(`{"data":[{"id":"luna","model":"gpt-5.6-luna","displayName":"Luna","description":"","hidden":false,"isDefault":false,"defaultReasoningEffort":"medium","supportedReasoningEfforts":[{"reasoningEffort":"medium","description":""}]},{"id":"sol","model":"gpt-5.6-sol","displayName":"Sol","description":"","hidden":false,"isDefault":false,"defaultReasoningEffort":"low","supportedReasoningEfforts":[{"reasoningEffort":"medium","description":""}]}]}`),
+		"account/rateLimits/read": json.RawMessage(`{"accountId":"private-account","rateLimits":{"planType":"plus","primary":{"usedPercent":42,"resetsAt":123,"windowDurationMins":10080}},"rateLimitResetCredits":{"availableCount":2,"credits":[{"id":"private-credit"}]}}`),
 	}}
 	bridge := NewBridge(fake)
 	status, err := bridge.Initialize(context.Background())
@@ -99,6 +101,10 @@ func TestBootstrapAcceptsChatGPTAndExactModels(t *testing.T) {
 	}
 	if status.Authentication != "chatgpt" || status.APIKey || !status.LunaAvailable || !status.SolAvailable {
 		t.Fatalf("status: %+v", status)
+	}
+	encoded, _ := json.Marshal(status)
+	if status.Usage == nil || status.Usage.UsedPercent == nil || *status.Usage.UsedPercent != 42 || string(encoded) == "" || bytes.Contains(encoded, []byte("private-account")) || bytes.Contains(encoded, []byte("private-credit")) {
+		t.Fatalf("usage was unavailable or leaked account identifiers: %s", encoded)
 	}
 	if len(fake.notes) != 1 || fake.notes[0] != "initialized" {
 		t.Fatalf("notes: %v", fake.notes)
@@ -141,5 +147,20 @@ func TestThreadPagesAreBoundedAndExternalActiveIsReadOnly(t *testing.T) {
 	items, err := bridge.ListItems(context.Background(), "external", "", "")
 	if err != nil || len(items.Data) != 1 || NormalizeItem(items.Data[0].Item).Kind != "unknown" {
 		t.Fatalf("items: %+v %v", items, err)
+	}
+}
+
+func TestNormalizeItemProducesNarrativeActivityWithoutDroppingRawData(t *testing.T) {
+	command := NormalizeItem(json.RawMessage(`{"id":"cmd-1","type":"commandExecution","command":"go test ./...","status":"completed","durationMs":1250,"aggregatedOutput":"ok"}`))
+	if command.ID != "cmd-1" || command.Kind != "commandExecution" || command.Title != "Command completed" || command.Detail != "go test ./..." || command.Status != "completed" || command.DurationMS != 1250 || len(command.Raw) == 0 {
+		t.Fatalf("command activity: %#v", command)
+	}
+	agent := NormalizeItem(json.RawMessage(`{"id":"msg-1","type":"agentMessage","text":"Implemented the bounded fix."}`))
+	if agent.Title != "Codex" || agent.Detail != "Implemented the bounded fix." {
+		t.Fatalf("agent activity: %#v", agent)
+	}
+	files := NormalizeItem(json.RawMessage(`{"id":"patch-1","type":"fileChange","status":"completed","changes":[{"path":"core/runtime.go","kind":"update"},{"path":"apps/ZeroApp.swift","kind":"update"}]}`))
+	if files.Title != "2 files changed" || files.Detail != "core/runtime.go\napps/ZeroApp.swift" {
+		t.Fatalf("file activity: %#v", files)
 	}
 }

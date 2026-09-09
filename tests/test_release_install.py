@@ -18,7 +18,7 @@ class InstallTest(unittest.TestCase):
    home=Path(d);data=home/'Library/Application Support/ProjectZero';data.mkdir(parents=True)
    app=home/'Applications/Zero.app';(app/'Contents/MacOS').mkdir(parents=True);(app/'old').write_text('retained')
    src=home/'source.app';(src/'Contents/MacOS').mkdir(parents=True)
-   for n in ['zero','zerod','ZeroMenu']:(src/'Contents/MacOS'/n).write_text('new')
+   for n in ['zero','zerod','ZeroApp']:(src/'Contents/MacOS'/n).write_text('new')
    c=sqlite3.connect(data/'zero.db');c.execute('create table value(x)');c.execute('insert into value values (42)');c.commit();c.close()
    def fake(args,check=True):
     args=[str(x) for x in args]
@@ -29,3 +29,13 @@ class InstallTest(unittest.TestCase):
     with self.assertRaisesRegex(RuntimeError,'health check'):m.main()
    self.assertTrue((app/'old').exists())
    c=sqlite3.connect(data/'zero.db');self.assertEqual(c.execute('select x from value').fetchone()[0],42);c.close()
+ def test_rotate_logs_keeps_five_bounded_generations(self):
+  with tempfile.TemporaryDirectory() as d:
+   data=Path(d)
+   for index in range(1,7):(data/f'daemon.log.{index}').write_text(str(index))
+   (data/'daemon.log').write_bytes(b'x'*(2*1024*1024+1))
+   m.rotate_logs(data)
+   self.assertFalse((data/'daemon.log').exists())
+   self.assertEqual((data/'daemon.log.1').stat().st_size,2*1024*1024+1)
+   self.assertEqual((data/'daemon.log.2').read_text(),'1')
+   self.assertFalse((data/'daemon.log.6').exists())

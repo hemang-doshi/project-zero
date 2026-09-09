@@ -2,8 +2,12 @@ package codex
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 )
@@ -14,6 +18,22 @@ type SupervisorState struct {
 	Status  Status `json:"status"`
 }
 
+type PendingApproval struct {
+	ID        string    `json:"id"`
+	Method    string    `json:"method"`
+	ThreadID  string    `json:"thread_id"`
+	TurnID    string    `json:"turn_id"`
+	ItemID    string    `json:"item_id"`
+	Summary   string    `json:"summary,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type pendingApprovalResponse struct {
+	client *Client
+	id     json.RawMessage
+	method string
+}
+
 type Supervisor struct {
 	executable string
 	mu         sync.RWMutex
@@ -21,16 +41,25 @@ type Supervisor struct {
 	client     *Client
 	state      SupervisorState
 	onChange   func(string, any)
+	onApproval func(PendingApproval)
+	onExpired  func([]string)
 	owned      map[string]string
+	pending    map[string]pendingApprovalResponse
 }
 
 func NewSupervisor(executable string, onChange func(string, any)) *Supervisor {
-	return &Supervisor{executable: executable, onChange: onChange, owned: map[string]string{}}
+	return &Supervisor{executable: executable, onChange: onChange, owned: map[string]string{}, pending: map[string]pendingApprovalResponse{}}
 }
 
 func (s *Supervisor) SetChangePublisher(publish func(string, any)) {
 	s.mu.Lock()
 	s.onChange = publish
+	s.mu.Unlock()
+}
+
+func (s *Supervisor) SetApprovalHandlers(created func(PendingApproval), expired func([]string)) {
+	s.mu.Lock()
+	s.onApproval, s.onExpired = created, expired
 	s.mu.Unlock()
 }
 
@@ -71,13 +100,23 @@ func (s *Supervisor) Run(ctx context.Context) {
 			if initErr == nil {
 				s.setReady(client, bridge, status)
 				s.publish("codex.thread.changed", map[string]string{"state": "connected"})
-				select {
-				case <-ctx.Done():
-					client.Close()
-					return
-				case <-client.Done():
-					err = fmt.Errorf("Codex App Server exited")
+				serving := true
+				for serving {
+					select {
+					case <-ctx.Done():
+						client.Close()
+						s.expireClient(client)
+						return
+					case <-client.Done():
+						err = fmt.Errorf("Codex App Server exited")
+						serving = false
+					case note := <-client.Notifications():
+						s.handleNotification(note)
+					case request := <-client.Requests():
+						s.handleRequest(client, request)
+					}
 				}
+				s.expireClient(client)
 			} else {
 				err = initErr
 				client.Close()
@@ -92,6 +131,119 @@ func (s *Supervisor) Run(ctx context.Context) {
 			return
 		case <-timer.C:
 		}
+	}
+}
+
+func (s *Supervisor) handleNotification(note RPCNotification) {
+	kind := "codex.thread.changed"
+	if strings.HasPrefix(note.Method, "turn/") || strings.HasPrefix(note.Method, "item/") {
+		kind = "codex.turn.changed"
+	}
+	s.publish(kind, map[string]any{"method": note.Method, "params": note.Params})
+}
+
+func approvalDecision(method, decision string) (map[string]string, error) {
+	if method != "item/commandExecution/requestApproval" && method != "item/fileChange/requestApproval" {
+		return nil, fmt.Errorf("unsupported Codex approval method")
+	}
+	switch decision {
+	case "approve":
+		return map[string]string{"decision": "accept"}, nil
+	case "deny":
+		return map[string]string{"decision": "decline"}, nil
+	default:
+		return nil, fmt.Errorf("Codex approval decision must be approve or deny")
+	}
+}
+
+func (s *Supervisor) handleRequest(client *Client, request RPCRequest) {
+	decision, supported := approvalDecision(request.Method, "deny")
+	if supported != nil {
+		_ = client.Respond(request.ID, nil, &rpcErrorBody{Code: -32601, Message: "unsupported Project Zero App Server request"})
+		return
+	}
+	var params struct {
+		ThreadID  string `json:"threadId"`
+		TurnID    string `json:"turnId"`
+		ItemID    string `json:"itemId"`
+		Reason    string `json:"reason"`
+		Command   string `json:"command"`
+		StartedAt int64  `json:"startedAtMs"`
+	}
+	if len(request.Params) > 64*1024 || json.Unmarshal(request.Params, &params) != nil || params.ThreadID == "" || params.TurnID == "" || params.ItemID == "" {
+		_ = client.Respond(request.ID, decision, nil)
+		return
+	}
+	s.mu.RLock()
+	_, owned := s.owned[params.ThreadID]
+	s.mu.RUnlock()
+	if !owned {
+		_ = client.Respond(request.ID, decision, nil)
+		return
+	}
+	created := time.UnixMilli(params.StartedAt).UTC()
+	if params.StartedAt <= 0 {
+		created = time.Now().UTC()
+	}
+	summary := strings.TrimSpace(params.Reason)
+	if command := strings.TrimSpace(params.Command); command != "" {
+		if summary != "" {
+			summary += " — "
+		}
+		summary += command
+	}
+	if len(summary) > 4096 {
+		summary = summary[:4096]
+	}
+	var random [16]byte
+	if _, err := rand.Read(random[:]); err != nil {
+		_ = client.Respond(request.ID, decision, nil)
+		return
+	}
+	approval := PendingApproval{ID: "codex-" + hex.EncodeToString(random[:]), Method: request.Method, ThreadID: params.ThreadID, TurnID: params.TurnID, ItemID: params.ItemID, Summary: summary, CreatedAt: created}
+	s.mu.Lock()
+	s.pending[approval.ID] = pendingApprovalResponse{client: client, id: append(json.RawMessage(nil), request.ID...), method: request.Method}
+	createdHandler := s.onApproval
+	s.mu.Unlock()
+	if createdHandler != nil {
+		createdHandler(approval)
+	}
+	s.publish("approval.changed", approval)
+}
+
+func (s *Supervisor) RespondApproval(id, decision string) error {
+	s.mu.Lock()
+	pending, ok := s.pending[id]
+	if ok {
+		delete(s.pending, id)
+	}
+	s.mu.Unlock()
+	if !ok {
+		return fmt.Errorf("Codex approval is no longer live")
+	}
+	result, err := approvalDecision(pending.method, decision)
+	if err != nil {
+		return err
+	}
+	if err = pending.client.Respond(pending.id, result, nil); err != nil {
+		return fmt.Errorf("Codex approval response delivery uncertain: %w", err)
+	}
+	return nil
+}
+
+func (s *Supervisor) expireClient(client *Client) {
+	s.mu.Lock()
+	var ids []string
+	for id, pending := range s.pending {
+		if pending.client == client {
+			ids = append(ids, id)
+			delete(s.pending, id)
+		}
+	}
+	expired := s.onExpired
+	s.mu.Unlock()
+	if len(ids) != 0 && expired != nil {
+		expired(ids)
 	}
 }
 

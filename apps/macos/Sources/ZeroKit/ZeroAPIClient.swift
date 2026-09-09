@@ -42,6 +42,26 @@ public actor ZeroAPIClient {
         try await request(CodexOperationDTO.self, path: "codex/operations/\(id.uuidString)", timeout: 3)
     }
 
+    public func codexThread(id: String, turnID: String? = nil, turnCursor: String? = nil, itemCursor: String? = nil) async throws -> CodexThreadDetail {
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        var components = URLComponents()
+        components.queryItems = [
+            turnID.map { URLQueryItem(name: "turn_id", value: $0) },
+            turnCursor.map { URLQueryItem(name: "turn_cursor", value: $0) },
+            itemCursor.map { URLQueryItem(name: "item_cursor", value: $0) }
+        ].compactMap { $0 }
+        return try await request(CodexThreadDetail.self, path: "codex/threads/\(encoded)\(components.percentEncodedQuery.map { "?" + $0 } ?? "")", timeout: 5)
+    }
+
+    public func skills() async throws -> [SkillCandidateDTO] {
+        try await request(SkillCandidatePageDTO.self, path: "skills", timeout: 3).data
+    }
+
+    public func skill(candidateID: String) async throws -> SkillCandidateDTO {
+        let encoded = candidateID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? candidateID
+        return try await request(SkillCandidateDTO.self, path: "skills/\(encoded)", timeout: 3)
+    }
+
     private func request<T: Decodable>(_ type: T.Type, path: String, timeout: Int) async throws -> T {
         let data = try await UnixHTTP.callData(socketPath: socketPath, path: path, receiveTimeoutSeconds: timeout)
         return try Self.decode(type, from: data)

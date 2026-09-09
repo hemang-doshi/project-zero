@@ -13,6 +13,17 @@ def backup_database(source,target):
  os.chmod(target,0o600)
 
 def run(args,check=True):return subprocess.run([str(x) for x in args],check=check,capture_output=True,text=True)
+def rotate_logs(data,limit=2*1024*1024,generations=5):
+ log=Path(data)/'daemon.log'
+ if not log.is_file() or log.stat().st_size<=limit:return
+ for old in Path(data).glob('daemon.log.*'):
+  try:index=int(old.name.rsplit('.',1)[1])
+  except ValueError:continue
+  if index>=generations:old.unlink(missing_ok=True)
+ for index in range(generations-1,0,-1):
+  source=Path(data)/f'daemon.log.{index}'
+  if source.exists():source.rename(Path(data)/f'daemon.log.{index+1}')
+ log.rename(Path(data)/'daemon.log.1')
 def bootstrap(domain,plist):
  # launchd can briefly retain a booted-out service; retry only the same definition.
  for attempt in range(20):
@@ -24,12 +35,12 @@ def bootstrap(domain,plist):
 def main():
  p=argparse.ArgumentParser();p.add_argument('action',choices=['install','upgrade','rollback']);p.add_argument('--dry-run',action='store_true');p.add_argument('--source',type=Path);p.add_argument('--source-data',type=Path);a=p.parse_args()
  home=Path.home();app=home/'Applications/Zero.app';data=home/'Library/Application Support/ProjectZero';agents=home/'Library/LaunchAgents';label='dev.projectzero.zerod';plist=agents/(label+'.plist');domain=f'gui/{os.getuid()}';recovery=data/'recovery';previous=recovery/'previous';receipt=data/'installation.json'
- source=a.source or Path(__file__).resolve().parents[1]/'.runtime/v02-build/Zero.app'
+ source=a.source or Path(__file__).resolve().parents[1]/'.runtime/v03-build/Zero.app'
  plan={'action':a.action,'app':str(app),'data':str(data),'source':str(source),'source_data':str(a.source_data) if a.source_data else None,'service':label,'backup':str(previous),'dry_run':a.dry_run}
  print(json.dumps(plan,indent=2),flush=True)
  if a.dry_run:return
  if a.action!='rollback':
-  for name in ['ZeroMenu','zerod','zero']:
+  for name in ['ZeroApp','zerod','zero']:
    if not (source/'Contents/MacOS'/name).is_file():raise RuntimeError('Incomplete release bundle: '+name)
   run(['codesign','--verify','--deep','--strict',source])
   run([source/'Contents/MacOS/zerod','--check-identity'])
@@ -63,9 +74,10 @@ def main():
   # Stop the installed menu process so an upgrade opens the replacement executable.
   for line in run(['ps','-U',str(os.getuid()),'-o','pid=,comm=']).stdout.splitlines():
    parts=line.strip().split(None,1)
-   if len(parts)==2 and parts[1]==str(app/'Contents/MacOS/ZeroMenu'):os.kill(int(parts[0]),signal.SIGTERM)
+   if len(parts)==2 and parts[1] in [str(app/'Contents/MacOS/ZeroMenu'),str(app/'Contents/MacOS/ZeroApp')]:os.kill(int(parts[0]),signal.SIGTERM)
   for service in [label,'dev.projectzero.v02-development']:
    if run(['launchctl','print',domain+'/'+service],False).returncode==0:run(['launchctl','bootout',domain+'/'+service])
+  rotate_logs(data)
   if (current_data/'zero.db').exists():backup_database(current_data/'zero.db',stamp/'zero.db')
   if a.action=='rollback':
    db_changed=True

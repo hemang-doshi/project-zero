@@ -10,8 +10,10 @@ import (
 
 type fakeCodexProvider struct{ owned map[string]bool }
 
-func (f fakeCodexProvider) SetChangePublisher(func(string, any)) {}
-func (f fakeCodexProvider) ClaimOwned(string, string) error      { return nil }
+func (f fakeCodexProvider) SetChangePublisher(func(string, any))                                  {}
+func (f fakeCodexProvider) SetApprovalHandlers(func(codexbridge.PendingApproval), func([]string)) {}
+func (f fakeCodexProvider) RespondApproval(string, string) error                                  { return nil }
+func (f fakeCodexProvider) ClaimOwned(string, string) error                                       { return nil }
 func (f fakeCodexProvider) StartThread(context.Context, codexbridge.Workload, string) (codexbridge.Thread, error) {
 	return codexbridge.Thread{}, nil
 }

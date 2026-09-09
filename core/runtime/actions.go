@@ -180,6 +180,8 @@ func (r *Runtime) apply(ctx context.Context, tx *sql.Tx, p string, q Request, v 
 		return r.runIntent(ctx, tx, q, v)
 	case "codex.thread.start", "codex.turn.start", "codex.turn.steer", "codex.turn.interrupt", "codex.approval.respond":
 		return r.codexAction(ctx, tx, q, v)
+	case "skill.evolution.start", "skill.candidate.activate", "skill.candidate.reject", "skill.candidate.rollback", "skill.candidate.promote_global":
+		return r.skillAction(ctx, tx, q, v)
 	case "projects.add", "projects.remove", "context.assert", "context.clear":
 		return r.personal(ctx, tx, q, v)
 	case "state.set":
