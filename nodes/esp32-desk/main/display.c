@@ -95,6 +95,10 @@ static void text(int x, int y, const char *s, int scale, uint16_t color) {
             }
   }
 }
+static void centered_text(int y, const char *s, int scale, uint16_t color) {
+  int width = ((int)strlen(s) * 6 - 1) * scale;
+  text(width < 128 ? (128 - width) / 2 : 0, y, s, scale, color);
+}
 void display_init(void) {
 #ifndef ZERO_DISPLAY_PREVIEW
   gpio_set_direction(16, GPIO_MODE_OUTPUT);
@@ -134,17 +138,6 @@ void display_init(void) {
   vTaskDelay(pdMS_TO_TICKS(100));
 #endif
 }
-static void line(int y, const char *s, uint16_t color) {
-  char visible[20];
-  size_t n = 0;
-  for (const unsigned char *p = (const unsigned char *)s; *p && n < 19; p++) {
-    if ((*p & 0xc0) == 0x80)
-      continue;
-    visible[n++] = (*p >= 32 && *p <= 126) ? (char)*p : '?';
-  }
-  visible[n] = 0;
-  text(6, y, visible, 1, color);
-}
 static void rect(int x,int y,int w,int h,uint16_t color){color=(color>>8)|(color<<8);for(int row=y;row<y+h&&row<160;row++)for(int col=x;col<x+w&&col<128;col++)if(row>=0&&col>=0)pixels[row*128+col]=color;}
 static void segment(int x,int y,const char *s,size_t skip,size_t count,uint16_t color){char clean[65];size_t n=0;for(const unsigned char *p=(const unsigned char*)s;*p&&n<64;p++){if((*p&0xc0)==0x80)continue;clean[n++]=(*p>=32&&*p<=126)?*p:'?';}clean[n]=0;if(skip>=n)return;char shown[20];size_t take=n-skip<count?n-skip:count;if(take>19)take=19;memcpy(shown,clean+skip,take);shown[take]=0;if(skip+take<n&&skip>0&&take>=2){shown[take-1]='.';shown[take-2]='.';}text(x,y,shown,1,color);}
 static int wave_y=101;
@@ -173,9 +166,9 @@ void display_status(const zero_view *v, bool online, int64_t elapsed) {
  rect(0,0,128,160,bg);
  segment(6,7,v->project[0]?v->project:"CHOOSE A PROJECT",0,19,0xffff);
  rect(6,20,116,1,0x2945);
- char b[48];snprintf(b,sizeof(b),"FOCUS %s",v->idle?"IDLE":v->running?"RUNNING":"PAUSED");line(27,b,v->running?accent:amber);
+ char b[48];snprintf(b,sizeof(b),"FOCUS %s",v->idle?"IDLE":v->running?"RUNNING":"PAUSED");centered_text(27,b,1,v->running?accent:amber);
  long long seconds=elapsed/1000;
- if(seconds<6000){snprintf(b,sizeof(b),"%02lld:%02lld",seconds/60,seconds%60);text(6,40,b,3,0xffff);}else{snprintf(b,sizeof(b),"%lld:%02lld:%02lld",seconds/3600,(seconds/60)%60,seconds%60);text(6,42,b,2,0xffff);}
+ if(seconds<6000){snprintf(b,sizeof(b),"%02lld:%02lld",seconds/60,seconds%60);centered_text(40,b,3,0xffff);}else{snprintf(b,sizeof(b),"%lld:%02lld:%02lld",seconds/3600,(seconds/60)%60,seconds%60);centered_text(42,b,2,0xffff);}
  rect(2,70,124,51,panel);text(6,74,"SPOTIFY",1,muted);segment(60,74,!strcmp(v->media,"playing")?"PLAYING":!strcmp(v->media,"paused")?"PAUSED":!strcmp(v->media,"stopped")?"STOPPED":!strcmp(v->media,"not_running")?"CLOSED":"NO DATA",0,10,accent);
  if(v->has_artwork){for(int row=0;row<32;row++)for(int col=0;col<32;col++){int pos=(row*32+col)*2;pixels[(85+row)*128+48+col]=((uint16_t)v->artwork[pos+1]<<8)|v->artwork[pos];}}
  else {rect(48,85,32,32,0x2127);text(61,97,"S",1,muted);}

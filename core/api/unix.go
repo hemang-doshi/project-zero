@@ -51,6 +51,37 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, path string, ca *identit
 	return ServeUnixWithCodex(ctx, r, path, ca, nil)
 }
 
+func codexDeskStatus(kind string, value any) (string, bool) {
+	field := func(key string) string {
+		switch typed := value.(type) {
+		case map[string]string:
+			return typed[key]
+		case map[string]any:
+			text, _ := typed[key].(string)
+			return text
+		default:
+			return ""
+		}
+	}
+	if kind == "codex.thread.changed" {
+		switch field("state") {
+		case "connected":
+			return "READY", true
+		case "unavailable":
+			return "OFFLINE", true
+		}
+	}
+	if kind == "codex.turn.changed" {
+		switch field("method") {
+		case "turn/started":
+			return "RUNNING", true
+		case "turn/completed":
+			return "READY", true
+		}
+	}
+	return "", false
+}
+
 func ServeUnixWithCodex(ctx context.Context, r *runtime.Runtime, path string, ca *identity.Authority, codex CodexProvider) (*http.Server, error) {
 	if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
 		return nil, e
@@ -82,7 +113,12 @@ func ServeUnixWithCodex(ctx context.Context, r *runtime.Runtime, path string, ca
 	r.SetChangePublisher(hub)
 	codexCommands := newCodexDispatcher(ctx, r, codex, filepath.Dir(path))
 	if codex != nil {
-		codex.SetChangePublisher(func(kind string, value any) { hub.Publish(kind, value) })
+		codex.SetChangePublisher(func(kind string, value any) {
+			hub.Publish(kind, value)
+			if status, changed := codexDeskStatus(kind, value); changed {
+				_ = r.UpdateCodexDisplay(ctx, status)
+			}
+		})
 	}
 	reply := func(w http.ResponseWriter, v any) {
 		w.Header().Set("Content-Type", "application/json")

@@ -42,6 +42,10 @@ public actor ZeroAPIClient {
         try await request(CodexOperationDTO.self, path: "codex/operations/\(id.uuidString)", timeout: 3)
     }
 
+    public func codexThreads() async throws -> [CodexThreadSummary] {
+        try await request(CodexThreadPageDTO.self, path: "codex/threads", timeout: 15).data
+    }
+
     public func codexThread(id: String, turnID: String? = nil, turnCursor: String? = nil, itemCursor: String? = nil) async throws -> CodexThreadDetail {
         let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
         var components = URLComponents()

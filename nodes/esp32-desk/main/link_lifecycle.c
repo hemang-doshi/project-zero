@@ -14,6 +14,12 @@ void zero_link_reconnect_complete(zero_link_lifecycle *link) {
   link->reconnect_requested = false;
 }
 
+void zero_socket_disconnected(zero_link_lifecycle *link,
+                              bool was_connected) {
+  (void)link;
+  (void)was_connected;
+}
+
 bool zero_wifi_should_connect(const zero_link_lifecycle *link, bool wifi_ready,
                               int64_t now_ms) {
   return !wifi_ready && !link->wifi_connecting &&

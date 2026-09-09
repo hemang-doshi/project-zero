@@ -139,6 +139,15 @@ public struct CodexModelSummary: Codable, Identifiable, Sendable {
 public struct CodexThreadStatus: Codable, Sendable {
     public let type: String
     public let activeFlags: [String]?
+
+    public var displayName: String {
+        switch type {
+        case "notLoaded", "idle": "Idle"
+        case "active", "inProgress", "running": "Running"
+        case "systemError": "Error"
+        default: type
+        }
+    }
 }
 
 public struct CodexThreadSummary: Codable, Identifiable, Sendable {
@@ -281,6 +290,12 @@ public struct UISnapshot: Codable, Sendable {
     public let codex: CodexUIState
     public let skillSuggestions: [SkillCandidateDTO]
     enum CodingKeys: String, CodingKey { case cursor, release, focus, projects, nodes, deliveries, codex, pendingApprovals = "pending_approvals", skillSuggestions = "skill_suggestions" }
+}
+
+public struct CodexThreadPageDTO: Codable, Sendable {
+    public let data: [CodexThreadSummary]
+    public let nextCursor: String?
+    enum CodingKeys: String, CodingKey { case data, nextCursor = "next_cursor" }
 }
 
 public enum UIChangeKind: String, Codable, Sendable {

@@ -20,6 +20,7 @@ final class ZeroAppModel: ObservableObject {
     @Published private(set) var voiceDownloadProgress: Double?
     @Published private(set) var voiceCapturing = false
     @Published private(set) var threadDetail: CodexThreadDetail?
+    @Published private(set) var threadSummaries: [CodexThreadSummary] = []
     @Published private(set) var conversationModel: String
     @Published private(set) var conversationReasoning: String
     @Published private(set) var executionModel: String
@@ -84,7 +85,7 @@ final class ZeroAppModel: ObservableObject {
     var approvals: [ApprovalSummary] { snapshot?.pendingApprovals ?? [] }
     var skillSuggestions: [SkillCandidateDTO] { snapshot?.skillSuggestions ?? [] }
     var actionableSkills: [SkillCandidateDTO] { skillSuggestions.filter { $0.status == "SUGGESTED" || $0.status == "READY" } }
-    var threads: [CodexThreadSummary] { snapshot?.codex.threads ?? [] }
+    var threads: [CodexThreadSummary] { threadSummaries }
     var latestDelivery: DeliveryTraceDTO? {
         guard let snapshot else { return nil }
         return DeliveryStateResolver.latestPhysical(in: snapshot.deliveries)?.value
@@ -428,16 +429,20 @@ final class ZeroAppModel: ObservableObject {
         while !Task.isCancelled {
             do {
                 try await hydrate()
+                await refreshThreads()
                 while !Task.isCancelled {
                     let batch = try await client.changes(after: cursor)
                     if batch.resync {
                         try await hydrate()
+                        await refreshThreads()
                         continue
                     }
                     var reducer = UIStateReducer.State()
                     var needsSnapshot = false
+                    var needsThreadRefresh = false
                     for change in batch.changes {
                         needsSnapshot = UIStateReducer.reduce(change, into: &reducer) || needsSnapshot
+                        needsThreadRefresh = change.type == .codexThreadChanged || change.type == .codexTurnChanged || needsThreadRefresh
                     }
                     cursor = batch.cursor
                     if let state = reducer.deliveryState {
@@ -447,6 +452,9 @@ final class ZeroAppModel: ObservableObject {
                     if needsSnapshot {
                         try await hydrate()
                         await loadSelectedThread()
+                    }
+                    if needsThreadRefresh {
+                        await refreshThreads()
                     }
                 }
             } catch {
@@ -459,11 +467,22 @@ final class ZeroAppModel: ObservableObject {
     private func hydrate() async throws {
         let value = try await client.snapshot()
         snapshot = value
+        if !value.codex.threads.isEmpty {
+            threadSummaries = value.codex.threads
+        }
         normalizeModelPreferences()
         cursor = value.cursor
         deliveryState = DeliveryStateResolver.latestPhysical(in: value.deliveries)?.value.state
         deliveryObservedAt = Date()
         connected = true
+    }
+
+    private func refreshThreads() async {
+        do {
+            threadSummaries = try await client.codexThreads()
+        } catch {
+            self.error = "Codex tasks unavailable: \(error.localizedDescription)"
+        }
     }
 
     private func normalizedChoice(model: String, reasoning: String, fallbackModel: String) -> CodexModelChoice {

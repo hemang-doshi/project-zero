@@ -85,7 +85,10 @@ func run() error {
 		if e != nil {
 			return e
 		}
-		network := &http.Server{Handler: api.NewNodeHandler(r), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 90 * time.Second}
+		// A classic ESP32 can need more than five seconds to complete mutual TLS
+		// after a marginal Wi-Fi reconnect. Go also applies ReadHeaderTimeout to
+		// the TLS handshake, so leave headroom beyond the client's bounded timeout.
+		network := &http.Server{Handler: api.NewNodeHandler(r), ReadHeaderTimeout: 15 * time.Second, IdleTimeout: 90 * time.Second}
 		defer network.Close()
 		go network.Serve(tls.NewListener(l, cfg))
 		_, port, splitErr := net.SplitHostPort(l.Addr().String())

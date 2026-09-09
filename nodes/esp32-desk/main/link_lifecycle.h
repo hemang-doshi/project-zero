@@ -22,6 +22,8 @@ typedef struct {
 void zero_link_request_reconnect(zero_link_lifecycle *link);
 bool zero_link_reconnect_pending(const zero_link_lifecycle *link);
 void zero_link_reconnect_complete(zero_link_lifecycle *link);
+void zero_socket_disconnected(zero_link_lifecycle *link,
+                              bool was_connected);
 bool zero_wifi_should_connect(const zero_link_lifecycle *link, bool wifi_ready,
                               int64_t now_ms);
 void zero_wifi_connect_started(zero_link_lifecycle *link);

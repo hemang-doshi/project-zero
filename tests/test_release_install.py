@@ -57,3 +57,12 @@ class InstallTest(unittest.TestCase):
    self.assertEqual((data/'daemon.log.1').stat().st_size,2*1024*1024+1)
    self.assertEqual((data/'daemon.log.2').read_text(),'1')
    self.assertFalse((data/'daemon.log.6').exists())
+ def test_terminate_and_wait_reaps_previous_daemon(self):
+  from unittest.mock import patch
+  calls=[]
+  def kill(pid,sig):
+   calls.append((pid,sig))
+   if sig==0:raise ProcessLookupError
+  with patch.object(m.os,'kill',side_effect=kill):
+   m.terminate_and_wait([1234])
+  self.assertEqual(calls[0],(1234,m.signal.SIGTERM))

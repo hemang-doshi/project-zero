@@ -32,6 +32,22 @@ def bootstrap(domain,plist):
   time.sleep(.25)
  raise RuntimeError('launchd could not load '+str(plist)+': '+result.stderr)
 
+def terminate_and_wait(pids,timeout=15):
+ pids=list(dict.fromkeys(pids))
+ remaining=[]
+ for pid in pids:
+  try:os.kill(pid,signal.SIGTERM);remaining.append(pid)
+  except ProcessLookupError:pass
+ deadline=time.monotonic()+timeout
+ while remaining and time.monotonic()<deadline:
+  alive=[]
+  for pid in remaining:
+   try:os.kill(pid,0);alive.append(pid)
+   except ProcessLookupError:pass
+  remaining=alive
+  if remaining:time.sleep(.25)
+ if remaining:raise RuntimeError('processes did not exit: '+','.join(str(pid) for pid in remaining))
+
 def main():
  p=argparse.ArgumentParser();p.add_argument('action',choices=['install','upgrade','rollback']);p.add_argument('--dry-run',action='store_true');p.add_argument('--source',type=Path);p.add_argument('--source-data',type=Path);a=p.parse_args()
  home=Path.home();app=home/'Applications/Zero.app';data=home/'Library/Application Support/ProjectZero';agents=home/'Library/LaunchAgents';label='dev.projectzero.zerod';plist=agents/(label+'.plist');domain=f'gui/{os.getuid()}';recovery=data/'recovery';previous=recovery/'previous';receipt=data/'installation.json'
@@ -71,12 +87,18 @@ def main():
  run(['codesign','--verify','--deep','--strict',staging])
  db_changed=False;app_changed=False
  try:
-  # Stop the installed menu process so an upgrade opens the replacement executable.
+  # Stop the installed UI so an upgrade opens the replacement executable. Retain
+  # the exact daemon PID until launchd is booted out, then wait for its lock to go.
+  ui_pids=[];daemon_pids=[]
   for line in run(['ps','-U',str(os.getuid()),'-o','pid=,comm=']).stdout.splitlines():
    parts=line.strip().split(None,1)
-   if len(parts)==2 and parts[1] in [str(app/'Contents/MacOS/ZeroMenu'),str(app/'Contents/MacOS/ZeroApp')]:os.kill(int(parts[0]),signal.SIGTERM)
+   if len(parts)!=2:continue
+   if parts[1] in [str(app/'Contents/MacOS/ZeroMenu'),str(app/'Contents/MacOS/ZeroApp')]:ui_pids.append(int(parts[0]))
+   elif parts[1]==str(app/'Contents/MacOS/zerod'):daemon_pids.append(int(parts[0]))
+  terminate_and_wait(ui_pids)
   for service in [label,'dev.projectzero.v02-development']:
    if run(['launchctl','print',domain+'/'+service],False).returncode==0:run(['launchctl','bootout',domain+'/'+service])
+  terminate_and_wait(daemon_pids)
   rotate_logs(data)
   if (current_data/'zero.db').exists():backup_database(current_data/'zero.db',stamp/'zero.db')
   if a.action=='rollback':
@@ -93,7 +115,7 @@ def main():
   with plist.open('wb') as f:plistlib.dump(config,f)
   os.chmod(plist,0o600);db_changed=True;bootstrap(domain,plist)
   healthy=False
-  for _ in range(20):
+  for _ in range(60):
    result=run([app/'Contents/MacOS/zero','doctor'],False)
    if result.returncode==0:healthy=True;break
    time.sleep(.25)

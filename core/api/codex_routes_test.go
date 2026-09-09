@@ -82,7 +82,7 @@ func TestGroupCodexThreadsRequiresExactRegisteredPath(t *testing.T) {
 func TestVisibleThreadsLoadsEachRegisteredProjectBeforeRecentInbox(t *testing.T) {
 	provider := &projectListingCodex{}
 	projects := []runtime.Project{{ID: "zero", Path: "/repo/zero"}, {ID: "site", Path: "/repo/site"}}
-	threads, err := listVisibleCodexThreads(context.Background(), provider, projects)
+	threads, err := listVisibleCodexThreads(context.Background(), provider, projects, false)
 	if err != nil {
 		t.Fatal(err)
 	}

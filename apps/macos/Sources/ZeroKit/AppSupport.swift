@@ -26,13 +26,13 @@ public enum SidebarGrouper {
             SidebarItem(id: "inbox", title: "Inbox", subtitle: "General conversation", badge: nil),
             SidebarItem(id: "attention", title: "Needs attention", subtitle: nil, badge: attentionCount > 0 ? attentionCount : nil)
         ]
-        personalItems.append(contentsOf: threads.filter(\.inbox).map { SidebarItem(id: "thread:\($0.id)", title: "↳ " + ($0.name ?? $0.preview), subtitle: $0.status.type, badge: nil) })
+        personalItems.append(contentsOf: threads.filter(\.inbox).map { SidebarItem(id: "thread:\($0.id)", title: "↳ " + ($0.name ?? $0.preview), subtitle: $0.status.displayName, badge: nil) })
         let personal = SidebarGroup(title: "PERSONAL", items: personalItems)
         var projectItems: [SidebarItem] = []
         for project in projects.filter({ !$0.removed }).sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
             projectItems.append(SidebarItem(id: project.id, title: project.name, subtitle: project.path, badge: nil))
             projectItems.append(contentsOf: threads.filter { $0.projectID == project.id }.map {
-                SidebarItem(id: "thread:\($0.id)", title: "↳ " + ($0.name ?? $0.preview), subtitle: $0.readOnly ? "Read-only · \($0.status.type)" : $0.status.type, badge: nil)
+                SidebarItem(id: "thread:\($0.id)", title: "↳ " + ($0.name ?? $0.preview), subtitle: $0.readOnly ? "Read-only · \($0.status.displayName)" : $0.status.displayName, badge: nil)
             })
         }
         let library = SidebarGroup(title: "LIBRARY", items: [

@@ -88,14 +88,6 @@ func registerUIRoutes(mux *http.ServeMux, r *runtime.Runtime, hub *updates.Hub, 
 			if state.Status.Usage != nil {
 				codexState.Usage = state.Status.Usage
 			}
-			if state.Running {
-				threads, listErr := listVisibleCodexThreads(q.Context(), codex, projects)
-				if listErr != nil {
-					codexState.Error = listErr.Error()
-				} else {
-					codexState.Threads = groupCodexThreads(threads, projects, codex)
-				}
-			}
 		}
 		reply(w, UISnapshot{Cursor: hub.Current(), Release: release.Current(), Focus: focus, Projects: projects, Nodes: nodes, Deliveries: deliveries, PendingApprovals: pendingApprovals, Codex: codexState, SkillSuggestions: skillSuggestions})
 	})

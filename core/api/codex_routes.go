@@ -61,7 +61,7 @@ func groupCodexThreads(threads []codexbridge.Thread, projects []runtime.Project,
 	return out
 }
 
-func listVisibleCodexThreads(ctx context.Context, provider CodexProvider, projects []runtime.Project) ([]codexbridge.Thread, error) {
+func listVisibleCodexThreads(ctx context.Context, provider CodexProvider, projects []runtime.Project, archived bool) ([]codexbridge.Thread, error) {
 	visible := make([]codexbridge.Thread, 0, maxVisibleCodexThreads)
 	seen := make(map[string]bool, maxVisibleCodexThreads)
 	appendPage := func(page codexbridge.ThreadPage, perQuery int) {
@@ -79,13 +79,13 @@ func listVisibleCodexThreads(ctx context.Context, provider CodexProvider, projec
 		if project.Removed || len(visible) >= maxVisibleCodexThreads {
 			continue
 		}
-		page, err := provider.ListThreads(ctx, false, "", []string{project.Path})
+		page, err := provider.ListThreads(ctx, archived, "", []string{project.Path})
 		if err != nil {
 			return nil, err
 		}
 		appendPage(page, 20)
 	}
-	page, err := provider.ListThreads(ctx, false, "", nil)
+	page, err := provider.ListThreads(ctx, archived, "", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -165,7 +165,18 @@ func registerCodexRoutes(mux *http.ServeMux, r *runtime.Runtime, provider CodexP
 				return
 			}
 		}
-		page, err := provider.ListThreads(q.Context(), q.URL.Query().Get("archived") == "true", q.URL.Query().Get("cursor"), cwds)
+		archived := q.URL.Query().Get("archived") == "true"
+		cursor := q.URL.Query().Get("cursor")
+		if len(cwds) == 0 && cursor == "" {
+			threads, listErr := listVisibleCodexThreads(q.Context(), provider, projects, archived)
+			if listErr != nil {
+				fail(w, listErr)
+				return
+			}
+			reply(w, map[string]any{"data": groupCodexThreads(threads, projects, provider), "next_cursor": ""})
+			return
+		}
+		page, err := provider.ListThreads(q.Context(), archived, cursor, cwds)
 		if err != nil {
 			fail(w, err)
 			return

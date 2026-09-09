@@ -154,7 +154,7 @@ private struct ProjectSidebar: View {
         sidebarButton(
             id: "thread:\(thread.id)",
             title: thread.name ?? (thread.preview.isEmpty ? "Untitled task" : thread.preview),
-            subtitle: thread.readOnly ? "Read-only · \(thread.status.type)" : thread.status.type,
+            subtitle: thread.readOnly ? "Read-only · \(thread.status.displayName)" : thread.status.displayName,
             icon: thread.status.type == "active" ? "circle.fill" : "number",
             indentation: indentation
         )
@@ -541,7 +541,7 @@ private struct TaskInspector: View {
             taskControl
         } else {
             InspectorSection(title: "EXECUTION") {
-                LabeledContent("State", value: model.selectedThread?.status.type.uppercased() ?? "UNKNOWN")
+                LabeledContent("State", value: model.selectedThread?.status.displayName.uppercased() ?? "UNKNOWN")
                 LabeledContent("Model", value: model.selectedThread?.model ?? model.executionModel)
                 LabeledContent("Reasoning", value: model.selectedThread?.reasoningEffort?.capitalized ?? model.executionReasoning.capitalized)
                 LabeledContent("Project", value: model.selectedProject?.name ?? "Inbox")

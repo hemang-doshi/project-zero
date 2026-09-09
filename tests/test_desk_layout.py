@@ -21,4 +21,13 @@ class DeskLayout(unittest.TestCase):
  def test_header_has_ink_in_every_glyph_row(self):
   pixel=self.render()
   for y in range(7,14):self.assertTrue(any(pixel(x,y)==b'\xff\xff\xff' for x in range(6,78)),f'blank header row {y}')
+ def test_focus_and_time_are_centered(self):
+  pixel=self.render()
+  background=pixel(0,0)
+  def ink_bounds(top,bottom):
+   xs=[x for y in range(top,bottom) for x in range(128) if pixel(x,y)!=background]
+   self.assertTrue(xs)
+   return min(xs),max(xs)
+  for bounds in (ink_bounds(27,34),ink_bounds(40,61)):
+   self.assertLessEqual(abs((bounds[0]+bounds[1])-127),2,bounds)
 if __name__=='__main__':unittest.main()

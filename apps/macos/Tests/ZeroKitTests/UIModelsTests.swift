@@ -2,6 +2,11 @@ import XCTest
 @testable import ZeroKit
 
 final class UIModelsTests: XCTestCase {
+    func testDormantCodexTaskIsPresentedAsIdleInsteadOfNotLoaded() throws {
+        let status = try JSONDecoder().decode(CodexThreadStatus.self, from: Data(#"{"type":"notLoaded"}"#.utf8))
+        XCTAssertEqual(status.displayName, "Idle")
+    }
+
     func testSnapshotAndChangesIgnoreUnknownJSONFields() throws {
         let snapshotJSON = Data(#"{"cursor":7,"release":{"version":"0.3.0","build":"0.3.0-1","protocols":["0.1"],"render_schemas":["0.2"],"database_version":2},"focus":{"id":"s","project_id":"p","project":"Zero","state":"RUNNING","elapsed_ms":360000000,"since_ms":1,"revision":4},"projects":[],"nodes":[],"deliveries":[],"pending_approvals":[],"codex":{"authentication":"chatgpt","api_key":false,"models":[],"threads":[],"future":true},"skill_suggestions":[],"future_root":"ignored"}"#.utf8)
         let snapshot = try ZeroAPIClient.decode(UISnapshot.self, from: snapshotJSON)

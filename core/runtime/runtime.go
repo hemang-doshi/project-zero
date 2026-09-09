@@ -20,6 +20,8 @@ type Runtime struct {
 	audioMu     sync.Mutex
 	audio       AudioFrame
 	audioStatus string
+	codexMu     sync.RWMutex
+	codexStatus string
 	db          *sql.DB
 	mu          sync.Mutex
 	Now         func() time.Time

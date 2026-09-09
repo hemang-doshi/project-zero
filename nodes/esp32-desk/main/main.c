@@ -86,7 +86,6 @@ static bool send_message_id(const char *type, const char *body,
   if (n <= 0 || n >= (int)sizeof(out) ||
       esp_websocket_client_send_text(ws, out, n, pdMS_TO_TICKS(2500)) != n) {
     printf("ZERO SEND FAILED type=%s\n", type);
-    zero_link_request_reconnect(&link_lifecycle);
     return false;
   }
   return true;
@@ -108,11 +107,18 @@ static void websocket_event(void *arg, esp_event_base_t base, int32_t id,
     connected = true;
     rx_used = 0;
   } else if (id == WEBSOCKET_EVENT_DISCONNECTED) {
-    puts("ZERO SOCKET DISCONNECTED");
+    printf("ZERO SOCKET DISCONNECTED type=%d tls=%ld stack=%d errno=%d http=%d heap=%lu\n",
+           e->error_handle.error_type,
+           (long)e->error_handle.esp_tls_last_esp_err,
+           e->error_handle.esp_tls_stack_err,
+           e->error_handle.esp_transport_sock_errno,
+           e->error_handle.esp_ws_handshake_status_code,
+           (unsigned long)esp_get_free_heap_size());
+    bool was_connected = connected;
     connected = false;
     rx_used = 0;
     if (!socket_teardown) {
-      zero_link_request_reconnect(&link_lifecycle);
+      zero_socket_disconnected(&link_lifecycle, was_connected);
     }
   } else if (id == WEBSOCKET_EVENT_DATA) {
     if (e->op_code != 1 && e->op_code != 0)
@@ -161,6 +167,7 @@ static void wifi_event(void *arg, esp_event_base_t base, int32_t id,
   } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
     printf("ZERO WIFI LOST reason=%u\n",((wifi_event_sta_disconnected_t*)data)->reason);
     wifi_ready = false;
+    zero_link_request_reconnect(&link_lifecycle);
     zero_wifi_schedule_retry(&link_lifecycle,
                              esp_timer_get_time() / 1000 +
                                  zero_wifi_retry_delay(esp_random()));
@@ -441,9 +448,9 @@ void app_main(void) {
                                            .client_cert = cert,
                                            .client_key = key,
                                            .cert_common_name = "zero.local",
-                                           .disable_auto_reconnect = true,
+                                           .disable_auto_reconnect = false,
                                            .reconnect_timeout_ms = 1000,
-                                           .network_timeout_ms = 3000,
+                                           .network_timeout_ms = 10000,
                                            .keep_alive_enable = true,
                                            .keep_alive_idle = 5,
                                            .keep_alive_interval = 5,

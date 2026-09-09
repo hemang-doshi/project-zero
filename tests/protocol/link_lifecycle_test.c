@@ -12,6 +12,11 @@ int main(void) {
   zero_link_reconnect_complete(&link);
   assert(!zero_link_reconnect_pending(&link));
 
+  zero_socket_disconnected(&link, true);
+  assert(!zero_link_reconnect_pending(&link));
+  zero_socket_disconnected(&link, false);
+  assert(!zero_link_reconnect_pending(&link));
+
   assert(zero_wifi_should_connect(&link, false, 0));
   zero_wifi_connect_started(&link);
   assert(!zero_wifi_should_connect(&link, false, 10000));

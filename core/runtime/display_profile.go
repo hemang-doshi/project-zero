@@ -97,7 +97,13 @@ func shortText(s string) string {
 func (r *Runtime) displayPayload(ctx context.Context, tx *sql.Tx, node string, s Session) (json.RawMessage, error) {
 	v := map[string]any{"project": s.Project, "state": s.State, "elapsed_ms": s.ElapsedMS, "since_ms": s.SinceMS, "revision": s.Revision}
 	if hybrid(ctx, tx, node) {
-		v["agent"] = "UNAVAILABLE"
+		r.codexMu.RLock()
+		codexStatus := r.codexStatus
+		r.codexMu.RUnlock()
+		if codexStatus == "" {
+			codexStatus = "UNAVAILABLE"
+		}
+		v["agent"] = codexStatus
 		v["git"] = "UNAVAILABLE"
 		v["media"] = "UNAVAILABLE"
 		v["track"] = ""
@@ -132,4 +138,41 @@ func (r *Runtime) displayPayload(ctx context.Context, tx *sql.Tx, node string, s
 	}
 	b, e := json.Marshal(v)
 	return b, e
+}
+
+// UpdateCodexDisplay records only live App Server state and replaces the
+// pending desk render when that visible state actually changes.
+func (r *Runtime) UpdateCodexDisplay(ctx context.Context, status string) error {
+	if status != "READY" && status != "RUNNING" && status != "OFFLINE" {
+		return fmt.Errorf("VALIDATION: Codex display status")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.codexMu.RLock()
+	previous := r.codexStatus
+	r.codexMu.RUnlock()
+	if previous == status {
+		return nil
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	r.codexMu.Lock()
+	r.codexStatus = status
+	r.codexMu.Unlock()
+	session, err := readSession(ctx, tx)
+	if err == nil {
+		err = r.queueSession(ctx, tx, protocol.ID(), session)
+	}
+	if err == nil {
+		err = tx.Commit()
+	}
+	if err != nil {
+		r.codexMu.Lock()
+		r.codexStatus = previous
+		r.codexMu.Unlock()
+	}
+	return err
 }
