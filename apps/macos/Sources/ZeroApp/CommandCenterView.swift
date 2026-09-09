@@ -45,7 +45,7 @@ struct CommandCenterView: View {
 private struct ProjectSidebar: View {
     @ObservedObject var model: ZeroAppModel
     @Environment(\.openSettings) private var openSettings
-    @State private var inboxExpanded = false
+    @State private var inboxExpanded = true
     @State private var collapsedProjects: Set<String> = []
 
     var body: some View {
@@ -64,7 +64,7 @@ private struct ProjectSidebar: View {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     sectionLabel("PERSONAL")
                     DisclosureGroup(isExpanded: $inboxExpanded) {
-                        ForEach(sortedThreads(model.threads.filter(\.inbox))) { thread in
+						ForEach(CodexWorkspaceGrouper.ungrouped(threads: model.threads)) { thread in
                             threadButton(thread, indentation: 17)
                         }
                     } label: {
@@ -108,6 +108,22 @@ private struct ProjectSidebar: View {
                         }
                         .padding(.horizontal, 9)
                     }
+					ForEach(CodexWorkspaceGrouper.groups(threads: model.threads)) { workspace in
+						DisclosureGroup(isExpanded: projectExpansion("codex:\(workspace.path)")) {
+							ForEach(workspace.threads) { thread in threadButton(thread, indentation: 17) }
+						} label: {
+							HStack(spacing: 8) {
+								Image(systemName: "folder").frame(width: 16)
+								VStack(alignment: .leading, spacing: 2) {
+									Text(workspace.name).lineLimit(1)
+									Text("\(workspace.threads.count) Codex tasks").font(.caption2).foregroundStyle(.secondary)
+								}
+								Spacer()
+							}
+							.padding(.vertical, 5)
+						}
+						.padding(.horizontal, 9)
+					}
 
                     sectionLabel("LIBRARY")
                     sidebarButton(id: "skills", title: "Skills", subtitle: "Evidence-led improvements", icon: "diamond")
@@ -544,7 +560,7 @@ private struct TaskInspector: View {
                 LabeledContent("State", value: model.selectedThread?.status.displayName.uppercased() ?? "UNKNOWN")
                 LabeledContent("Model", value: model.selectedThread?.model ?? model.executionModel)
                 LabeledContent("Reasoning", value: model.selectedThread?.reasoningEffort?.capitalized ?? model.executionReasoning.capitalized)
-                LabeledContent("Project", value: model.selectedProject?.name ?? "Inbox")
+				LabeledContent("Project", value: model.selectedProject?.name ?? model.selectedThread.map { URL(fileURLWithPath: $0.cwd).lastPathComponent } ?? "Inbox")
                 LabeledContent("Access", value: model.selectedThread?.readOnly == true ? "Read-only" : "Zero owned")
                 LabeledContent("Sandbox", value: "Workspace write · no network")
             }

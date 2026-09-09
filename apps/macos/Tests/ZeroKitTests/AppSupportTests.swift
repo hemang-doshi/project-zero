@@ -20,6 +20,21 @@ final class AppSupportTests: XCTestCase {
         XCTAssertEqual(groups[0].items[1].badge, 2)
     }
 
+    func testCodexWorkspaceGroupsExposeUnregisteredProjectsAndTheirTasks() {
+        let threads = [
+            CodexThreadSummary(id: "zero", name: "Zero task", preview: "", cwd: "/repo/zero", model: nil, reasoningEffort: nil, status: .init(type: "idle", activeFlags: nil), createdAt: 1, updatedAt: 3, projectID: "zero", inbox: false, readOnly: true),
+            CodexThreadSummary(id: "m1", name: "Morphism one", preview: "", cwd: "/repo/morphism", model: nil, reasoningEffort: nil, status: .init(type: "idle", activeFlags: nil), createdAt: 1, updatedAt: 4, projectID: nil, inbox: true, readOnly: true),
+            CodexThreadSummary(id: "m2", name: "Morphism two", preview: "", cwd: "/repo/morphism", model: nil, reasoningEffort: nil, status: .init(type: "idle", activeFlags: nil), createdAt: 1, updatedAt: 2, projectID: nil, inbox: true, readOnly: true),
+            CodexThreadSummary(id: "p", name: "Portfolio", preview: "", cwd: "/repo/portfolio", model: nil, reasoningEffort: nil, status: .init(type: "idle", activeFlags: nil), createdAt: 1, updatedAt: 1, projectID: nil, inbox: true, readOnly: true),
+        ]
+
+        let groups = CodexWorkspaceGrouper.groups(threads: threads)
+        XCTAssertEqual(groups.map(\.name), ["morphism", "portfolio"])
+        XCTAssertEqual(groups[0].threads.map(\.id), ["m1", "m2"])
+        XCTAssertEqual(groups[1].threads.map(\.id), ["p"])
+        XCTAssertEqual(CodexWorkspaceGrouper.ungrouped(threads: threads).map(\.id), [])
+    }
+
     func testChangeReducerRequestsSnapshotOnlyForNonSelfContainedChanges() {
         var state = UIStateReducer.State()
         let delivery = UIChange(cursor: 4, type: .deliveryChanged, data: .object(["id": .string("d"), "state": .string("acknowledged")]))
@@ -82,6 +97,13 @@ final class AppSupportTests: XCTestCase {
         XCTAssertEqual(InspectorContextResolver.resolve(selection: "attention", projectIDs: projectIDs), .attention)
         XCTAssertEqual(InspectorContextResolver.resolve(selection: "activity", projectIDs: projectIDs), .activity)
         XCTAssertEqual(InspectorContextResolver.resolve(selection: "inbox", projectIDs: projectIDs), .inbox)
+    }
+
+    func testExternalTaskNeverFallsBackToFocusedRegisteredProject() {
+        let external = CodexThreadSummary(id: "external", name: "External", preview: "", cwd: "/repo/other", model: nil, reasoningEffort: nil, status: .init(type: "idle", activeFlags: nil), createdAt: 1, updatedAt: 2, projectID: nil, inbox: true, readOnly: true)
+        XCTAssertNil(SelectedProjectResolver.resolve(selection: "thread:external", threads: [external], projectIDs: ["zero"], focusedProjectID: "zero"))
+        XCTAssertEqual(SelectedProjectResolver.resolve(selection: "zero", threads: [external], projectIDs: ["zero"], focusedProjectID: "zero"), "zero")
+        XCTAssertEqual(SelectedProjectResolver.resolve(selection: "inbox", threads: [external], projectIDs: ["zero"], focusedProjectID: "zero"), "zero")
     }
 
     func testQueuedDeliveryShowsSavedWaitingAfterOneSecond() {

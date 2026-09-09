@@ -43,7 +43,20 @@ public actor ZeroAPIClient {
     }
 
     public func codexThreads() async throws -> [CodexThreadSummary] {
-        try await request(CodexThreadPageDTO.self, path: "codex/threads", timeout: 15).data
+		var path = "codex/threads"
+		var threads: [CodexThreadSummary] = []
+		var seen: Set<String> = []
+		repeat {
+			let page = try await request(CodexThreadPageDTO.self, path: path, timeout: 15)
+			for thread in page.data where seen.insert(thread.id).inserted {
+				threads.append(thread)
+			}
+			guard let cursor = page.nextCursor, !cursor.isEmpty else { break }
+			var components = URLComponents()
+			components.queryItems = [URLQueryItem(name: "cursor", value: cursor)]
+			path = "codex/threads?" + (components.percentEncodedQuery ?? "")
+		} while threads.count < 2_000
+		return threads
     }
 
     public func codexThread(id: String, turnID: String? = nil, turnCursor: String? = nil, itemCursor: String? = nil) async throws -> CodexThreadDetail {

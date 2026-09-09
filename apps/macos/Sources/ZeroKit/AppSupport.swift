@@ -20,6 +20,50 @@ public struct SidebarGroup: Equatable, Identifiable, Sendable {
     public let items: [SidebarItem]
 }
 
+public struct CodexWorkspaceGroup: Identifiable, Sendable {
+    public var id: String { path }
+    public let name: String
+    public let path: String
+    public let threads: [CodexThreadSummary]
+}
+
+public enum CodexWorkspaceGrouper {
+    public static func groups(threads: [CodexThreadSummary]) -> [CodexWorkspaceGroup] {
+        Dictionary(grouping: threads.filter { $0.projectID == nil && !$0.cwd.isEmpty }, by: \.cwd)
+            .map { path, tasks in
+                CodexWorkspaceGroup(
+                    name: URL(fileURLWithPath: path).lastPathComponent,
+                    path: path,
+                    threads: tasks.sorted { $0.updatedAt > $1.updatedAt }
+                )
+            }
+            .sorted {
+                let order = $0.name.localizedCaseInsensitiveCompare($1.name)
+                return order == .orderedSame ? $0.path < $1.path : order == .orderedAscending
+            }
+    }
+
+    public static func ungrouped(threads: [CodexThreadSummary]) -> [CodexThreadSummary] {
+        threads.filter { $0.projectID == nil && $0.cwd.isEmpty }
+            .sorted { $0.updatedAt > $1.updatedAt }
+    }
+}
+
+public enum SelectedProjectResolver {
+    public static func resolve(
+        selection: String,
+        threads: [CodexThreadSummary],
+        projectIDs: Set<String>,
+        focusedProjectID: String?
+    ) -> String? {
+        if projectIDs.contains(selection) { return selection }
+        if selection.hasPrefix("thread:") {
+            return threads.first { "thread:\($0.id)" == selection }?.projectID
+        }
+        return focusedProjectID
+    }
+}
+
 public enum SidebarGrouper {
     public static func groups(projects: [ProjectSummary], threads: [CodexThreadSummary] = [], attentionCount: Int) -> [SidebarGroup] {
         var personalItems = [

@@ -56,12 +56,12 @@ func groupCodexThreads(threads []codexbridge.Thread, projects []runtime.Project,
 	out := make([]CodexThreadSummary, 0, len(threads))
 	for _, thread := range threads {
 		projectID := paths[canonicalProjectPath(thread.Cwd)]
-		out = append(out, CodexThreadSummary{Thread: thread, ProjectID: projectID, Inbox: projectID == "", ReadOnly: !provider.CanMutate(thread)})
+		out = append(out, CodexThreadSummary{Thread: thread, ProjectID: projectID, Inbox: projectID == "", ReadOnly: projectID == "" || !provider.CanMutate(thread)})
 	}
 	return out
 }
 
-func listVisibleCodexThreads(ctx context.Context, provider CodexProvider, projects []runtime.Project, archived bool) ([]codexbridge.Thread, error) {
+func listVisibleCodexThreads(ctx context.Context, provider CodexProvider, projects []runtime.Project, archived bool) (codexbridge.ThreadPage, error) {
 	visible := make([]codexbridge.Thread, 0, maxVisibleCodexThreads)
 	seen := make(map[string]bool, maxVisibleCodexThreads)
 	appendPage := func(page codexbridge.ThreadPage, perQuery int) {
@@ -81,16 +81,16 @@ func listVisibleCodexThreads(ctx context.Context, provider CodexProvider, projec
 		}
 		page, err := provider.ListThreads(ctx, archived, "", []string{project.Path})
 		if err != nil {
-			return nil, err
+			return codexbridge.ThreadPage{}, err
 		}
 		appendPage(page, 20)
 	}
 	page, err := provider.ListThreads(ctx, archived, "", nil)
 	if err != nil {
-		return nil, err
+		return codexbridge.ThreadPage{}, err
 	}
 	appendPage(page, maxVisibleCodexThreads)
-	return visible, nil
+	return codexbridge.ThreadPage{Data: visible, NextCursor: page.NextCursor}, nil
 }
 
 func registerCodexRoutes(mux *http.ServeMux, r *runtime.Runtime, provider CodexProvider, reply func(http.ResponseWriter, any), fail func(http.ResponseWriter, error)) {
@@ -168,12 +168,12 @@ func registerCodexRoutes(mux *http.ServeMux, r *runtime.Runtime, provider CodexP
 		archived := q.URL.Query().Get("archived") == "true"
 		cursor := q.URL.Query().Get("cursor")
 		if len(cwds) == 0 && cursor == "" {
-			threads, listErr := listVisibleCodexThreads(q.Context(), provider, projects, archived)
+			page, listErr := listVisibleCodexThreads(q.Context(), provider, projects, archived)
 			if listErr != nil {
 				fail(w, listErr)
 				return
 			}
-			reply(w, map[string]any{"data": groupCodexThreads(threads, projects, provider), "next_cursor": ""})
+			reply(w, map[string]any{"data": groupCodexThreads(page.Data, projects, provider), "next_cursor": page.NextCursor})
 			return
 		}
 		page, err := provider.ListThreads(q.Context(), archived, cursor, cwds)

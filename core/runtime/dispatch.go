@@ -17,6 +17,9 @@ type Invocation struct {
 	Attempt    int             `json:"attempt"`
 }
 
+const inFlightQuery = "SELECT count(*) FROM outbox o CROSS JOIN invocations i ON i.id=o.id WHERE i.node=? AND i.status='DISPATCHED' AND o.next_at>?"
+const pendingControlQuery = "SELECT i.id,i.capability,i.input,i.attempts,i.principal,i.approved,i.deadline,o.next_at FROM outbox o CROSS JOIN invocations i ON i.id=o.id WHERE i.node=? ORDER BY i.rowid LIMIT 32"
+
 func (r *Runtime) Pending(ctx context.Context, node string) ([]Invocation, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -30,13 +33,13 @@ func (r *Runtime) Pending(ctx context.Context, node string) ([]Invocation, error
 		return nil, fmt.Errorf("AUTHORIZATION: node revoked")
 	}
 	var inFlight int
-	if e = tx.QueryRowContext(ctx, "SELECT count(*) FROM invocations i JOIN outbox o ON i.id=o.id WHERE i.node=? AND i.status='DISPATCHED' AND o.next_at>?", node, r.Now().UTC().Format(time.RFC3339Nano)).Scan(&inFlight); e != nil {
+	if e = tx.QueryRowContext(ctx, inFlightQuery, node, r.Now().UTC().Format(time.RFC3339Nano)).Scan(&inFlight); e != nil {
 		return nil, e
 	}
 	if inFlight != 0 {
 		return []Invocation{}, nil
 	}
-	rows, e := tx.QueryContext(ctx, "SELECT i.id,i.capability,i.input,i.attempts,i.principal,i.approved,i.deadline,o.next_at FROM invocations i JOIN outbox o ON i.id=o.id WHERE i.node=? ORDER BY i.rowid LIMIT 32", node)
+	rows, e := tx.QueryContext(ctx, pendingControlQuery, node)
 	if e != nil {
 		return nil, e
 	}

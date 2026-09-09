@@ -105,9 +105,12 @@ final class ZeroAppModel: ObservableObject {
         return threads.first { "thread:\($0.id)" == selectedSidebarID }
     }
     var selectedProjectID: String? {
-        if projects.contains(where: { $0.id == selectedSidebarID }) { return selectedSidebarID }
-        if let project = selectedThread?.projectID { return project }
-        return focus?.projectID
+		SelectedProjectResolver.resolve(
+			selection: selectedSidebarID,
+			threads: threads,
+			projectIDs: Set(projects.map(\.id)),
+			focusedProjectID: focus?.projectID
+		)
     }
     var deskState: String { DeskStateResolver.resolve(nodes: snapshot?.nodes ?? []) }
     var isDevelopmentProfile: Bool { !socketPath.hasSuffix("/Library/Application Support/ProjectZero/zero.sock") }
