@@ -950,8 +950,8 @@ export type SkillFixture = {
 export const SKILL_INJECTION_CONTRACT =
   'Skills enabled once apply to both providers’ future sessions (shared). Threads and projects stay namespaced per provider. A skill a provider rejects is shown as rejected — never silently dropped.'
 
-// Read-only fixtures shaped after the SkillStore skill record
-// (apps/macos/Sources/ZeroKit/SkillStore.swift). The daemon (core/) exposes
+// Read-only fixtures shaped after the former native SkillStore skill record
+// (removed with the SwiftUI cockpit). The daemon (core/) exposes
 // no skill store and the sandboxed renderer has no filesystem op, so this
 // lane renders fixtures only; enable toggles are not wired.
 export const SKILL_FIXTURES: SkillFixture[] = [
