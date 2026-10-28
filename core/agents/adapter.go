@@ -38,7 +38,9 @@ type PermissionRequest struct {
 }
 
 type Callbacks struct {
-	// Update is called synchronously, in the agent's notification order.
+	// Update is called synchronously, in the agent's notification order, on the
+	// SDK's notification goroutine. It must not block: a full notification
+	// queue closes the connection.
 	Update func(AgentSessionID, Kind, any)
 	// Permission returns the chosen option id, or cancelled=true.
 	Permission func(context.Context, AgentSessionID, PermissionRequest) (optionID string, cancelled bool)

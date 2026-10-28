@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -238,5 +241,92 @@ func TestAdapterAdvertisesNoFsOrTerminal(t *testing.T) {
 	}
 	if got.Fs.ReadTextFile || got.Fs.WriteTextFile || got.Terminal {
 		t.Fatalf("caps = %+v", got)
+	}
+}
+
+func (a *ACPAdapter) pid() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.cmd.Process.Pid
+}
+
+func gone(pid int, within time.Duration) bool {
+	for end := time.Now().Add(within); time.Now().Before(end); time.Sleep(20 * time.Millisecond) {
+		if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+			return true
+		}
+	}
+	return false
+}
+
+func TestAdapterCloseBoundedWhenAgentStalls(t *testing.T) {
+	r := &recorder{}
+	a, _, ctx := startAdapter(t, "stall", r)
+	pid := a.pid()
+	prompted := make(chan error, 1)
+	go func() {
+		// 6 MiB of image data far exceeds the pipe buffer, so this write blocks
+		// while holding the SDK's write lock.
+		_, err := a.Prompt(ctx, "sess-1", []Block{{Type: "image", MimeType: "image/png", Data: make([]byte, 6<<20)}})
+		prompted <- err
+	}()
+	time.Sleep(200 * time.Millisecond)
+	t0 := time.Now()
+	_ = a.Close()
+	if d := time.Since(t0); d > 3*time.Second {
+		t.Fatalf("Close took %v", d)
+	}
+	select {
+	case <-a.Exited():
+	case <-time.After(time.Second):
+		t.Fatal("Exited did not fire")
+	}
+	if !gone(pid, time.Second) {
+		t.Fatal("agent process still alive")
+	}
+	select {
+	case err := <-prompted:
+		if err == nil {
+			t.Fatal("prompt succeeded on a stalled agent")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("prompt still blocked after Close")
+	}
+}
+
+func TestAdapterExitKillsProcessGroup(t *testing.T) {
+	r := &recorder{}
+	a, _, ctx := startAdapter(t, "spawn_child", r)
+	sid, err := a.NewSession(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompted := make(chan error, 1)
+	go func() { _, err := a.Prompt(ctx, sid, []Block{{Type: "text", Text: "hi"}}); prompted <- err }()
+	select {
+	case <-a.Exited():
+	case <-time.After(5 * time.Second):
+		t.Fatal("Exited did not fire")
+	}
+	select {
+	case err := <-prompted:
+		if err == nil {
+			t.Fatal("prompt succeeded after agent exit")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("prompt hung after agent exit")
+	}
+	var child int
+	for _, s := range r.agentText() {
+		if n, ok := strings.CutPrefix(s, "child:"); ok {
+			child, _ = strconv.Atoi(n)
+		}
+	}
+	if child == 0 {
+		t.Fatalf("no child pid in %q", r.agentText())
+	}
+	if !gone(child, 2*time.Second) {
+		_ = syscall.Kill(child, syscall.SIGKILL)
+		t.Fatal("grandchild outlived the agent")
 	}
 }

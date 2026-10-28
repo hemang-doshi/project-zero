@@ -46,9 +46,10 @@ type ACPAdapter struct {
 	tools  map[acp.ToolCallId]toolInfo
 	closed bool
 
-	exited    chan error
-	done      chan struct{}
-	closeOnce sync.Once
+	exited     chan error
+	done       chan struct{}
+	closeOnce  sync.Once
+	stdoutOnce sync.Once
 }
 
 var _ Adapter = (*ACPAdapter)(nil)
@@ -95,11 +96,22 @@ func (a *ACPAdapter) Start(ctx context.Context) (Capabilities, error) {
 	a.conn.SetLogger(slog.New(slog.DiscardHandler))
 	conn := a.conn
 	a.mu.Unlock()
+	pid := cmd.Process.Pid
 	go func() {
 		err := cmd.Wait()
+		// Reap the whole group: grandchildren would outlive the agent and hold
+		// stdout open, so in-flight requests would never see EOF.
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
 		close(a.done)
 		a.exited <- err
 		close(a.exited)
+		// Let the reader drain what the agent wrote, then force EOF in case a
+		// process outside the group still holds the pipe.
+		select {
+		case <-conn.Done():
+		case <-time.After(time.Second):
+		}
+		a.closeStdout()
 	}()
 
 	resp, err := conn.Initialize(ctx, acp.InitializeRequest{
@@ -248,13 +260,17 @@ func (a *ACPAdapter) Authenticate(ctx context.Context, method string) error {
 	return nil
 }
 
+func (a *ACPAdapter) closeStdout() {
+	a.stdoutOnce.Do(func() { _ = a.stdout.Close() })
+}
+
 // Close cancels active prompts, closes stdin, waits up to 2 s for exit, then
-// kills the process group. It is idempotent.
+// kills the process group. It returns within about 2.5 s and is idempotent.
 func (a *ACPAdapter) Close() error {
 	a.closeOnce.Do(func() {
 		a.mu.Lock()
 		a.closed = true
-		cmd, conn, stdin, stdout := a.cmd, a.conn, a.stdin, a.stdout
+		cmd, conn, stdin := a.cmd, a.conn, a.stdin
 		active := make([]AgentSessionID, 0, len(a.active))
 		for id := range a.active {
 			active = append(active, id)
@@ -263,11 +279,19 @@ func (a *ACPAdapter) Close() error {
 		if cmd == nil {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
-		for _, id := range active {
-			_ = conn.Cancel(ctx, acp.CancelNotification{SessionId: acp.SessionId(id)})
+		// The SDK writes without a deadline under one lock, so a hung agent can
+		// block a cancel indefinitely; closing stdin below unblocks it.
+		sent := make(chan struct{})
+		go func() {
+			defer close(sent)
+			for _, id := range active {
+				_ = conn.Cancel(context.Background(), acp.CancelNotification{SessionId: acp.SessionId(id)})
+			}
+		}()
+		select {
+		case <-sent:
+		case <-time.After(500 * time.Millisecond):
 		}
-		cancel()
 		_ = stdin.Close()
 		select {
 		case <-a.done:
@@ -275,7 +299,7 @@ func (a *ACPAdapter) Close() error {
 			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 			<-a.done
 		}
-		_ = stdout.Close()
+		a.closeStdout()
 	})
 	return nil
 }

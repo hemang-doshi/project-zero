@@ -8,6 +8,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"os/exec"
+	"strconv"
 	"sync"
 	"time"
 
@@ -28,6 +31,43 @@ type agent struct {
 	caps    acp.ClientCapabilities
 	cancels int
 	release chan struct{} // slow_cancel: closed when the prompt may finish
+	stalled chan struct{} // stall: closed after initialize; input is never read again
+}
+
+// stallReader blocks forever once stalled is closed, so the peer's writes back
+// up and the process never sees stdin EOF.
+type stallReader struct {
+	r       io.Reader
+	stalled chan struct{}
+}
+
+func (s stallReader) Read(p []byte) (int, error) {
+	select {
+	case <-s.stalled:
+		for { // sleep, not select{}: the runtime would abort a fully blocked process
+			time.Sleep(time.Hour)
+		}
+	default:
+		return s.r.Read(p)
+	}
+}
+
+// spawnChild starts a long-lived child that inherits stdout, reports its pid
+// as "child:<pid>", then exits without answering the prompt.
+func spawnChild(ctx context.Context, a *agent, sid acp.SessionId) (acp.PromptResponse, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return acp.PromptResponse{}, err
+	}
+	cmd := exec.Command(exe)
+	cmd.Env = append(os.Environ(), "ZERO_FAKE_AGENT=sleep")
+	cmd.Stdout = os.Stdout
+	if err := cmd.Start(); err != nil {
+		return acp.PromptResponse{}, err
+	}
+	_ = a.chunk(ctx, sid, "child:"+strconv.Itoa(cmd.Process.Pid))
+	os.Exit(0)
+	return acp.PromptResponse{}, nil
 }
 
 var (
@@ -38,6 +78,10 @@ var (
 // Serve runs the named script as an ACP agent over in/out until the peer
 // disconnects. An unknown script is an error.
 func Serve(script string, in io.Reader, out io.Writer) error {
+	if script == "sleep" { // spawn_child's long-lived child
+		time.Sleep(time.Minute)
+		return nil
+	}
 	if _, ok := scripts[script]; !ok {
 		return fmt.Errorf("unknown fake agent script %q", script)
 	}
@@ -46,7 +90,10 @@ func Serve(script string, in io.Reader, out io.Writer) error {
 			return err
 		}
 	}
-	a := &agent{script: script, release: make(chan struct{})}
+	a := &agent{script: script, release: make(chan struct{}), stalled: make(chan struct{})}
+	if script == "stall" {
+		in = stallReader{in, a.stalled}
+	}
 	a.conn = acp.NewAgentSideConnection(a, out, in)
 	<-a.conn.Done()
 	return nil
@@ -56,6 +103,9 @@ func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.Init
 	a.mu.Lock()
 	a.caps = p.ClientCapabilities
 	a.mu.Unlock()
+	if a.script == "stall" {
+		close(a.stalled)
+	}
 	resp := acp.InitializeResponse{
 		ProtocolVersion:   acp.ProtocolVersionNumber,
 		AgentCapabilities: acp.AgentCapabilities{LoadSession: a.script == "load"},

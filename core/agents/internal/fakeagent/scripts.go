@@ -29,6 +29,8 @@ func init() {
 		"crash":       crash,
 		"slow_cancel": slowCancel,
 		"huge":        huge,
+		"stall":       echo, // never reached: input stops after initialize
+		"spawn_child": spawnChild,
 	}
 }
 
