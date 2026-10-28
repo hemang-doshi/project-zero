@@ -51,7 +51,11 @@ func Open(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
-	if _, err = tx.Exec(`CREATE TABLE IF NOT EXISTS entities(kind TEXT NOT NULL,key TEXT NOT NULL,value BLOB NOT NULL,PRIMARY KEY(kind,key)); INSERT OR IGNORE INTO migrations VALUES(2);`); err != nil {
+	if _, err = tx.Exec(`CREATE TABLE IF NOT EXISTS entities(kind TEXT NOT NULL,key TEXT NOT NULL,value BLOB NOT NULL,PRIMARY KEY(kind,key)); INSERT OR IGNORE INTO migrations VALUES(2);
+CREATE TABLE IF NOT EXISTS agent_sessions(id TEXT PRIMARY KEY,adapter TEXT NOT NULL,agent_session_id TEXT,project TEXT,cwd TEXT NOT NULL,title TEXT NOT NULL DEFAULT '',model TEXT NOT NULL DEFAULT '',mode TEXT NOT NULL DEFAULT '',status TEXT NOT NULL,bytes INTEGER NOT NULL DEFAULT 0,created TEXT NOT NULL,updated TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_events(session TEXT NOT NULL REFERENCES agent_sessions(id) ON DELETE CASCADE,seq INTEGER NOT NULL,kind TEXT NOT NULL,data BLOB NOT NULL,time TEXT NOT NULL,PRIMARY KEY(session,seq));
+CREATE INDEX IF NOT EXISTS agent_sessions_updated ON agent_sessions(updated);
+INSERT OR IGNORE INTO migrations VALUES(3);`); err != nil {
 		tx.Rollback()
 		db.Close()
 		return nil, err
