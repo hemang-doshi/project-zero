@@ -82,6 +82,9 @@ func Serve(script string, in io.Reader, out io.Writer) error {
 		time.Sleep(time.Minute)
 		return nil
 	}
+	if script == "crash_start" { // exits before answering initialize
+		return fmt.Errorf("crash_start")
+	}
 	if _, ok := scripts[script]; !ok {
 		return fmt.Errorf("unknown fake agent script %q", script)
 	}
