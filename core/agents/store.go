@@ -352,11 +352,11 @@ type prune struct {
 func (s *Store) Flush(ctx context.Context) error {
 	s.flushMu.Lock()
 	defer s.flushMu.Unlock()
-	touched := map[SessionID]bool{}
+	touched, failed := map[SessionID]bool{}, map[SessionID]bool{}
 	var errs []error
 	// Dividers queued by one round are written by the next; dividers alone never prune.
 	for range 3 {
-		more, err := s.flushRound(ctx, touched)
+		more, err := s.flushRound(ctx, touched, failed)
 		errs = append(errs, err)
 		if !more {
 			break
@@ -365,7 +365,9 @@ func (s *Store) Flush(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-func (s *Store) flushRound(ctx context.Context, touched map[SessionID]bool) (bool, error) {
+// flushRound writes the pending batch. A session that failed earlier in this Flush is not retried, so
+// failures count once per Flush call.
+func (s *Store) flushRound(ctx context.Context, touched, failedIDs map[SessionID]bool) (bool, error) {
 	s.mu.Lock()
 	batch := s.pending
 	s.pending = nil
@@ -386,6 +388,10 @@ func (s *Store) flushRound(ctx context.Context, touched map[SessionID]bool) (boo
 	var errs []error
 	for _, id := range order {
 		evs := groups[id]
+		if failedIDs[id] {
+			failed = append(failed, evs...)
+			continue
+		}
 		written, before, err := s.writeSession(ctx, id, evs)
 		s.mu.Lock()
 		if err == nil {
@@ -398,6 +404,7 @@ func (s *Store) flushRound(ctx context.Context, touched map[SessionID]bool) (boo
 		}
 		s.mu.Unlock()
 		if err != nil {
+			failedIDs[id] = true
 			errs = append(errs, fmt.Errorf("session %s: %w", id, err))
 			continue
 		}
@@ -456,8 +463,11 @@ func (s *Store) writeSession(ctx context.Context, id SessionID, evs []Event) (wr
 	if err = s.setBytes(ctx, tx, id); err != nil {
 		return nil, 0, err
 	}
-	if _, err = tx.ExecContext(ctx, "UPDATE agent_sessions SET updated=? WHERE id=?", ts(s.now()), id); err != nil {
-		return nil, 0, err
+	// Dividers alone are bookkeeping and keep the session's recency.
+	if !dividers {
+		if _, err = tx.ExecContext(ctx, "UPDATE agent_sessions SET updated=? WHERE id=?", ts(s.now()), id); err != nil {
+			return nil, 0, err
+		}
 	}
 	return written, before, tx.Commit()
 }

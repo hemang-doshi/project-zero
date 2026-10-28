@@ -390,34 +390,111 @@ func TestOversizedPlanRejected(t *testing.T) {
 }
 
 func TestFailingSessionDoesNotBlockOthers(t *testing.T) {
-	s := newTestStore(t, DefaultLimits, nil)
+	lim := DefaultLimits
+	lim.SessionEvents = 2 // "good" prunes on most flushes, so each Flush runs a divider round
+	s := newTestStore(t, lim, nil)
 	ctx := context.Background()
 	createSession(t, s, "bad", "running")
 	createSession(t, s, "good", "running")
-	if _, err := s.db.Exec(`CREATE TRIGGER fail BEFORE INSERT ON agent_events WHEN NEW.session='bad' BEGIN SELECT RAISE(ABORT,'boom'); END`); err != nil {
-		t.Fatal(err)
+	failing := func(on bool) {
+		t.Helper()
+		q := "DROP TRIGGER fail"
+		if on {
+			q = `CREATE TRIGGER fail BEFORE INSERT ON agent_events WHEN NEW.session='bad' BEGIN SELECT RAISE(ABORT,'boom'); END`
+		}
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
 	}
+	failFlushes := func(n int) {
+		t.Helper()
+		for i := range n {
+			want := add(t, s, "good", KindUser, UserData{Text: fmt.Sprint("y", i)})[0].Seq
+			if err := s.Flush(ctx); err == nil {
+				t.Fatalf("flush %d succeeded", i)
+			}
+			if evs, err := s.Events(ctx, "good", want-1, 1); err != nil || len(evs) != 1 || evs[0].Seq != want {
+				t.Fatalf("flush %d: good row %d not written (%v)", i, want, err)
+			}
+		}
+	}
+
+	// Four failed Flush calls keep the batch.
+	failing(true)
 	add(t, s, "bad", KindUser, UserData{Text: "x"})
-	for i := range 5 {
-		add(t, s, "good", KindUser, UserData{Text: "y"})
-		if err := s.Flush(ctx); err == nil {
-			t.Fatalf("flush %d succeeded", i)
-		}
-		if n := len(events(t, s, "good")); n != i+1 {
-			t.Fatalf("flush %d: good rows = %d", i, n)
-		}
-	}
-	if _, err := s.db.Exec("DROP TRIGGER fail"); err != nil {
-		t.Fatal(err)
-	}
+	failFlushes(4)
+	failing(false)
 	flush(t, s)
-	if n := len(events(t, s, "bad")); n != 0 {
+	if evs := events(t, s, "bad"); len(evs) != 1 || evs[0].Seq != 1 {
+		t.Fatalf("batch dropped before the 5th flush: %+v", evs)
+	}
+
+	// The 5th failed Flush call drops it.
+	failing(true)
+	add(t, s, "bad", KindUser, UserData{Text: "z"})
+	failFlushes(5)
+	failing(false)
+	flush(t, s)
+	if n := len(events(t, s, "bad")); n != 1 {
 		t.Fatalf("dropped batch was retried: %d rows", n)
 	}
-	add(t, s, "bad", KindUser, UserData{Text: "z"})
+	add(t, s, "bad", KindUser, UserData{Text: "w"})
 	flush(t, s)
-	if evs := events(t, s, "bad"); len(evs) != 1 || evs[0].Seq != 2 {
+	if evs := events(t, s, "bad"); len(evs) != 2 || evs[1].Seq != 3 {
 		t.Fatalf("bad = %+v", evs)
+	}
+}
+
+func TestTotalPruneDividerKeepsUpdatedAndOrder(t *testing.T) {
+	lim := DefaultLimits
+	lim.TotalBytes = 3000
+	s := newTestStore(t, lim, nil)
+	ctx := context.Background()
+	for _, id := range []SessionID{"a", "b", "c"} {
+		createSession(t, s, id, "idle")
+	}
+	text := strings.Repeat("x", 900)
+	add(t, s, "a", KindUser, UserData{Text: text})
+	add(t, s, "a", KindUser, UserData{Text: text})
+	flush(t, s)
+	add(t, s, "b", KindUser, UserData{Text: "b"})
+	flush(t, s)
+	add(t, s, "c", KindUser, UserData{Text: "c"})
+	flush(t, s)
+	order := func() string {
+		page, _, err := s.ListSessions(ctx, "", 10, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var ids []string
+		for _, r := range page {
+			ids = append(ids, string(r.ID))
+		}
+		return strings.Join(ids, ",")
+	}
+	before, err := s.Session(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := order(); got != "c,b,a" {
+		t.Fatalf("order before = %s", got)
+	}
+	add(t, s, "c", KindUser, UserData{Text: text})
+	add(t, s, "c", KindUser, UserData{Text: text})
+	flush(t, s)
+	evs := events(t, s, "a")
+	if len(evs) != 2 || evs[1].Kind != KindDivider {
+		t.Fatalf("a was not pruned: %+v", evs)
+	}
+	after, err := s.Session(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.Updated.Equal(before.Updated) {
+		t.Fatalf("updated moved from %v to %v", before.Updated, after.Updated)
+	}
+	if got := order(); got != "c,b,a" {
+		t.Fatalf("order after = %s", got)
 	}
 }
 
