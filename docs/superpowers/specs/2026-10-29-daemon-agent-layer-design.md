@@ -102,7 +102,9 @@ CREATE TABLE agent_events(
 
 **Write path**
 - The hub has its own writer that commits every 250 ms or every 64 events, whichever comes first. It does not go through the daemon's serialized command transaction, so streaming text cannot hold up focus or display commands.
-- Live subscribers receive events as they arrive. A subscriber that reconnects resumes from the last `seq` it received.
+- Stored rows never change after they are written. Live subscribers receive each row when its batch is flushed, so live latency is at most 250 ms.
+- A long agent message can span several rows that share a `messageId`, and clients concatenate them. Merging happens only within one unflushed batch.
+- A subscriber that reconnects resumes from the last `seq` it received, with no gaps and no duplicates.
 
 **Bounds**
 - Each session holds up to 20,000 events or 32 MiB. Beyond that the oldest events are pruned and replaced with one `divider` event that reads "Earlier history removed".
@@ -123,7 +125,7 @@ These routes are on the existing owner-restricted Unix socket. The wire protocol
 | `GET /v0.1/agents/sessions/{id}/stream?after=` | SSE stream: stored events after `after`, then live events. 15 s keep-alive, bounded write deadline per frame (as in the cockpit stream) |
 | `GET /v0.1/agents/stream` | SSE stream of session-list changes (title, status, waiting, unread) for the sidebar |
 
-Commands go through `POST /v0.1/commands` with the existing idempotency, principal and audit handling:
+Commands go through a dedicated `POST /v0.1/agents/commands`. It accepts the same `{id, op, body}` request envelope and uses the same idempotency, principal and audit handling, via the `commands` table and the audit chain. It is a separate route because `/v0.1/commands` caps bodies at 8 KiB on the wire and 4 KiB inside `Execute`, which is too small for prompts. Its body limit is 64 MiB.
 
 | Op | Body | Effect |
 |---|---|---|
@@ -160,7 +162,7 @@ Every event has the shape `{session, seq, kind, time, data}`, and `kind` is one 
 | `divider` | `{text}` |
 | `unknown` | `{type}` |
 
-A JSON Schema for this envelope is added under `proto/schemas/agent-event.json`, and `tools/schema-gen.py`, which currently generates only Go (`core/protocol/models_generated.go`), is extended to also emit a TypeScript declaration file for the desktop app. Its `--check` mode covers both outputs.
+A shared fixture file, `proto/fixtures/agent-events.json`, holds one example of every kind. The Go tests round-trip it through the Go types, and the desktop TypeScript tests parse it with the TypeScript types, so the two languages cannot drift. `tools/schema-gen.py` is envelope-specific and is not extended.
 
 ## 5. Policy: Airlock and grants
 
@@ -240,8 +242,8 @@ New capabilities attach without changing the agent layer:
   - Removes `bridges.ts`, `provider-dispatch.ts`, the Codex/OpenCode parts of `ipc.ts` and `prompt-gateway.ts`, `opencode-sessions.ts`, `opencode-export.ts`, and the `codex.*` / `ocp.*` IPC ops and their tests.
 - **Renderer**: Zero Bot consumes the event model in section 4, as designed in the Graphite spec. Until the redesign lands, the existing Zero Bot is not adapted to the new API. The two specs ship together as one milestone.
 - **Development run**:
-  - A `make dev-daemon` target runs `zerod --data "~/Library/Application Support/ProjectZero/dev"` with `--local-only` (no Keychain identity or node listener needed), with its own socket.
-  - The Electron dev profile reads that socket path.
+  - A `make dev-daemon` target runs `zerod --local-only --data "$HOME/Library/Application Support/ProjectZero/dev-electron"`. `--local-only` means no Keychain identity or node listener is needed.
+  - Its socket `dev-electron/zero.sock` is the path the Electron dev profile already uses (`runtime-paths.ts`).
   - Production data and services are never touched by development runs.
 
 ## 10. Codex removal in the daemon
