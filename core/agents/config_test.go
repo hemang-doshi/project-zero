@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"testing"
 )
@@ -69,9 +68,22 @@ func TestDefaultConfigUsesInstalledOpenCode(t *testing.T) {
 
 func TestEnvironKeepsOnlyAllowlist(t *testing.T) {
 	got := AdapterConfig{Env: map[string]string{"FOO": "1"}}.Environ([]string{"PATH=/a", "HOME=/h", "SECRET=x", "LANG=en"})
-	sort.Strings(got)
-	want := []string{"FOO=1", "HOME=/h", "LANG=en", "PATH=/a"}
+	want := []string{"FOO=1", "HOME=/h", "LANG=en", "PATH=/a"} // sorted by key
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("got %v", got)
+	}
+}
+
+func TestEnvironConfigOverridesInheritedKey(t *testing.T) {
+	got := AdapterConfig{Env: map[string]string{"PATH": "/b"}}.Environ([]string{"PATH=/a"})
+	if len(got) != 1 || got[0] != "PATH=/b" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestLoadConfigRejectsUnknownField(t *testing.T) {
+	_, err := LoadConfig(writeCfg(t, `{"bogus":1}`), noLook)
+	if err == nil || !strings.HasPrefix(err.Error(), "VALIDATION:") {
+		t.Fatalf("err = %v", err)
 	}
 }

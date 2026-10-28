@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -72,20 +73,30 @@ func DefaultConfig(lookPath func(string) (string, error), toolchains string) Con
 	return c
 }
 
-// Environ builds a child environment: allowlisted entries of base plus c.Env.
+// Environ builds a child environment: allowlisted entries of base, overridden
+// by c.Env, one entry per key, sorted by key.
 func (c AdapterConfig) Environ(base []string) []string {
-	var out []string
+	m := map[string]string{}
 	for _, kv := range base {
-		k, _, _ := strings.Cut(kv, "=")
+		k, v, _ := strings.Cut(kv, "=")
 		for _, a := range envAllowlist {
 			if k == a {
-				out = append(out, kv)
+				m[k] = v
 				break
 			}
 		}
 	}
 	for k, v := range c.Env {
-		out = append(out, k+"="+v)
+		m[k] = v
+	}
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, k+"="+m[k])
 	}
 	return out
 }
