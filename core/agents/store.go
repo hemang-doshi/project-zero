@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -47,13 +48,16 @@ type Store struct {
 	kick    chan struct{}
 	flushMu sync.Mutex // serializes Flush
 
-	mu      sync.Mutex // guards pending and seqs; never held during SQL
+	mu      sync.Mutex // guards pending, seqs and fails; never held during SQL
 	pending []Event
 	seqs    map[SessionID]int64
+	fails   map[SessionID]int // consecutive failed flushes
 }
 
+// NewStore returns a store over a migrated database. onFlush receives committed rows in seq order per
+// session; it runs while Flush is serialized, so it must not call Flush (Append is fine).
 func NewStore(db *sql.DB, now func() time.Time, lim StoreLimits, onFlush func([]Event)) *Store {
-	return &Store{db: db, now: now, lim: lim, onFlush: onFlush, kick: make(chan struct{}, 1), seqs: map[SessionID]int64{}}
+	return &Store{db: db, now: now, lim: lim, onFlush: onFlush, kick: make(chan struct{}, 1), seqs: map[SessionID]int64{}, fails: map[SessionID]int{}}
 }
 
 func ts(t time.Time) string { return t.UTC().Format(timeFormat) }
@@ -83,6 +87,7 @@ func (s *Store) CreateSession(ctx context.Context, r SessionRecord) error {
 }
 
 // UpdateSession applies f to the stored record and saves it; ID, Bytes and Created are not writable.
+// f runs inside a transaction on the single database connection, so it must not call other Store methods.
 func (s *Store) UpdateSession(ctx context.Context, id SessionID, f func(*SessionRecord)) (SessionRecord, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -152,39 +157,56 @@ func (s *Store) ListSessions(ctx context.Context, project string, limit int, cur
 	return out, next, nil
 }
 
-// Append queues an event, merging agent/thought chunks of the same message into the last unflushed event.
-func (s *Store) Append(session SessionID, kind Kind, data any) Event {
+// Append queues an event and returns the rows it created or extended. Agent/thought chunks of the same
+// message merge into the session's last unflushed row; user, agent and thought text longer than RowBytes
+// spans consecutive rows; tool output is truncated; any other oversized event is rejected.
+func (s *Store) Append(session SessionID, kind Kind, data any) ([]Event, error) {
+	if err := s.loadSeq(session); err != nil {
+		return nil, err
+	}
 	raw, err := json.Marshal(data)
 	if err != nil {
-		raw, _ = json.Marshal(UnknownData{Type: err.Error()})
-		kind = KindUnknown
+		return nil, err
 	}
-	ev := Event{Session: session, Kind: kind, Time: s.now().UTC(), Data: raw}
-	if kind == KindTool || kind == KindToolUpdate {
-		ev.Data = s.truncateTool(ev)
+	now := s.now().UTC()
+	switch kind {
+	case KindUser, KindAgent, KindThought:
+		return s.appendText(session, kind, raw, now)
+	case KindTool, KindToolUpdate:
+		raw = s.truncateTool(raw)
 	}
+	if len(raw) > s.lim.RowBytes {
+		return nil, fmt.Errorf("VALIDATION: event exceeds row bound (%s, %d bytes)", kind, len(raw))
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return []Event{s.enqueue(Event{Session: session, Kind: kind, Time: now, Data: raw})}, nil
+}
+
+// loadSeq loads the session's seq counter from MAX(seq) once; a failure caches nothing.
+func (s *Store) loadSeq(session SessionID) error {
 	s.mu.Lock()
 	_, known := s.seqs[session]
 	s.mu.Unlock()
-	if !known {
-		var max int64
-		if err := s.db.QueryRow("SELECT COALESCE(MAX(seq),0) FROM agent_events WHERE session=?", session).Scan(&max); err != nil {
-			log.Printf("agents: load seq for %s: %v", session, err)
-		}
-		s.mu.Lock()
-		if _, ok := s.seqs[session]; !ok {
-			s.seqs[session] = max
-		}
-		s.mu.Unlock()
+	if known {
+		return nil
 	}
-
+	var max int64
+	if err := s.db.QueryRow("SELECT COALESCE(MAX(seq),0) FROM agent_events WHERE session=?", session).Scan(&max); err != nil {
+		return fmt.Errorf("load seq for %s: %w", session, err)
+	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	if merged, ok := s.merge(ev); ok {
-		return merged
+	if _, ok := s.seqs[session]; !ok {
+		s.seqs[session] = max
 	}
-	s.seqs[session]++
-	ev.Seq = s.seqs[session]
+	s.mu.Unlock()
+	return nil
+}
+
+// enqueue assigns the next seq and queues ev. Caller holds mu.
+func (s *Store) enqueue(ev Event) Event {
+	s.seqs[ev.Session]++
+	ev.Seq = s.seqs[ev.Session]
 	s.pending = append(s.pending, ev)
 	if s.lim.FlushBatch > 0 && len(s.pending) >= s.lim.FlushBatch {
 		select {
@@ -195,47 +217,103 @@ func (s *Store) Append(session SessionID, kind Kind, data any) Event {
 	return ev
 }
 
-// merge concatenates ev into the session's last pending event when it continues the same message. Caller holds mu.
-func (s *Store) merge(ev Event) (Event, bool) {
-	if ev.Kind != KindAgent && ev.Kind != KindThought {
-		return Event{}, false
-	}
-	i := len(s.pending) - 1
-	for i >= 0 && s.pending[i].Session != ev.Session {
-		i--
-	}
-	if i < 0 || s.pending[i].Kind != ev.Kind {
-		return Event{}, false
-	}
-	var prev, next AgentData
-	if json.Unmarshal(s.pending[i].Data, &prev) != nil || json.Unmarshal(ev.Data, &next) != nil || prev.MessageID != next.MessageID {
-		return Event{}, false
-	}
-	var data any = AgentData{MessageID: prev.MessageID, Text: prev.Text + next.Text}
-	if ev.Kind == KindThought {
-		data = ThoughtData{Text: prev.Text + next.Text}
-	}
-	cand := s.pending[i]
-	cand.Data, _ = json.Marshal(data)
-	if raw, _ := json.Marshal(cand); len(raw) > s.lim.RowBytes {
-		return Event{}, false
-	}
-	s.pending[i] = cand
-	return cand, true
+// textRow is the union of the user, agent and thought payloads.
+type textRow struct {
+	MessageID   string       `json:"messageId"`
+	Text        string       `json:"text"`
+	Attachments []Attachment `json:"attachments"`
+	Continued   bool         `json:"continued"`
 }
 
-// truncateTool shortens the longest content strings, keeping their beginnings, until the event fits RowBytes.
-func (s *Store) truncateTool(ev Event) json.RawMessage {
-	size := func() int { raw, _ := json.Marshal(ev); return len(raw) }
-	over := size() - s.lim.RowBytes
-	if over <= 0 {
-		return ev.Data
+func encodeText(kind Kind, r textRow) []byte {
+	var v any
+	switch kind {
+	case KindAgent:
+		v = AgentData{MessageID: r.MessageID, Text: r.Text}
+	case KindThought:
+		v = ThoughtData{Text: r.Text, Continued: r.Continued}
+	default:
+		v = UserData{Text: r.Text, Attachments: r.Attachments, Continued: r.Continued}
 	}
+	raw, _ := json.Marshal(v)
+	return raw
+}
+
+func (s *Store) appendText(session SessionID, kind Kind, raw []byte, now time.Time) ([]Event, error) {
+	var in textRow
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	last := -1
+	if kind != KindUser {
+		i := len(s.pending) - 1
+		for i >= 0 && s.pending[i].Session != session {
+			i--
+		}
+		var prev textRow
+		if i >= 0 && s.pending[i].Kind == kind && json.Unmarshal(s.pending[i].Data, &prev) == nil && prev.MessageID == in.MessageID {
+			last, in.Text, in.Continued = i, prev.Text+in.Text, prev.Continued
+		}
+	}
+	rows, err := s.splitText(kind, in)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Event, 0, len(rows))
+	for j, data := range rows {
+		if j == 0 && last >= 0 {
+			s.pending[last].Data = data
+			out = append(out, s.pending[last])
+			continue
+		}
+		out = append(out, s.enqueue(Event{Session: session, Kind: kind, Time: now, Data: data}))
+	}
+	return out, nil
+}
+
+// splitText cuts r.Text on rune boundaries into payloads of at most RowBytes; rows after the first
+// carry no attachments and are marked continued.
+func (s *Store) splitText(kind Kind, r textRow) ([][]byte, error) {
+	var rows [][]byte
+	text := r.Text
+	for first := true; first || text != ""; first = false {
+		row := r
+		if !first {
+			row.Attachments, row.Continued = nil, true
+		}
+		fits := func(n int) bool { row.Text = text[:n]; return len(encodeText(kind, row)) <= s.lim.RowBytes }
+		n := len(text)
+		if !fits(n) {
+			lo, hi := 0, n
+			for hi-lo > 1 {
+				if mid := (lo + hi) / 2; fits(mid) {
+					lo = mid
+				} else {
+					hi = mid
+				}
+			}
+			for n = lo; n > 0 && !utf8.RuneStart(text[n]); n-- {
+			}
+			if n == 0 || !fits(n) {
+				return nil, fmt.Errorf("VALIDATION: event exceeds row bound (%s)", kind)
+			}
+		}
+		row.Text = text[:n]
+		rows = append(rows, encodeText(kind, row))
+		text = text[n:]
+	}
+	return rows, nil
+}
+
+// truncateTool shortens the longest content strings, keeping their beginnings, until the payload fits RowBytes.
+func (s *Store) truncateTool(raw []byte) []byte {
 	var d ToolData
-	if json.Unmarshal(ev.Data, &d) != nil {
-		return ev.Data
+	if len(raw) <= s.lim.RowBytes || json.Unmarshal(raw, &d) != nil {
+		return raw
 	}
-	for over > 0 {
+	for over := len(raw) - s.lim.RowBytes; over > 0; over = len(raw) - s.lim.RowBytes {
 		var longest *string
 		for i := range d.Content {
 			c := &d.Content[i]
@@ -254,166 +332,231 @@ func (s *Store) truncateTool(ev Event) json.RawMessage {
 		}
 		*longest = (*longest)[:n]
 		d.Truncated = true
-		ev.Data, _ = json.Marshal(d)
-		over = size() - s.lim.RowBytes
+		raw, _ = json.Marshal(d)
 	}
-	return ev.Data
+	return raw
 }
 
-// Flush writes pending events in one transaction, enforces the bounds, then reports the written rows.
+const maxFlushFailures = 5
+
+// prune marks a session whose rows before seq were removed; a divider is queued for it.
+type prune struct {
+	id     SessionID
+	before int64
+}
+
+// Flush writes each session's pending events in its own transaction, enforces the bounds, and passes the
+// written rows (and any dividers) to onFlush. A session batch that fails maxFlushFailures times is dropped.
+// Sessions written by this Flush are never pruned by the total bound, and per-session pruning never removes
+// rows written by this Flush, so every delivered row exists when onFlush runs.
 func (s *Store) Flush(ctx context.Context) error {
 	s.flushMu.Lock()
 	defer s.flushMu.Unlock()
+	touched := map[SessionID]bool{}
+	var errs []error
+	// Dividers queued by one round are written by the next; dividers alone never prune.
+	for range 3 {
+		more, err := s.flushRound(ctx, touched)
+		errs = append(errs, err)
+		if !more {
+			break
+		}
+	}
+	return errors.Join(errs...)
+}
+
+func (s *Store) flushRound(ctx context.Context, touched map[SessionID]bool) (bool, error) {
 	s.mu.Lock()
 	batch := s.pending
 	s.pending = nil
 	s.mu.Unlock()
 	if len(batch) == 0 {
-		return nil
+		return false, nil
 	}
-	written, err := s.write(ctx, batch)
-	if err != nil {
+	var order []SessionID
+	groups := map[SessionID][]Event{}
+	for _, ev := range batch {
+		if groups[ev.Session] == nil {
+			order = append(order, ev.Session)
+		}
+		groups[ev.Session] = append(groups[ev.Session], ev)
+	}
+	var delivered, failed []Event
+	var prunes []prune
+	var errs []error
+	for _, id := range order {
+		evs := groups[id]
+		written, before, err := s.writeSession(ctx, id, evs)
 		s.mu.Lock()
-		s.pending = append(batch, s.pending...)
+		if err == nil {
+			delete(s.fails, id)
+		} else if s.fails[id]++; s.fails[id] >= maxFlushFailures {
+			delete(s.fails, id)
+			log.Printf("agents: dropped %d events of session %s after %d failed flushes", len(evs), id, maxFlushFailures)
+		} else {
+			failed = append(failed, evs...)
+		}
 		s.mu.Unlock()
-		return err
+		if err != nil {
+			errs = append(errs, fmt.Errorf("session %s: %w", id, err))
+			continue
+		}
+		touched[id] = true
+		delivered = append(delivered, written...)
+		if before > 0 {
+			prunes = append(prunes, prune{id, before})
+		}
 	}
-	if s.onFlush != nil && len(written) > 0 {
-		s.onFlush(written)
+	total, err := s.pruneTotal(ctx, touched)
+	if err != nil {
+		errs = append(errs, err)
 	}
-	return nil
+	prunes = append(prunes, total...)
+	s.mu.Lock()
+	s.pending = append(failed, s.pending...)
+	for _, p := range prunes {
+		raw, _ := json.Marshal(DividerData{Text: prunedText, BeforeSeq: p.before})
+		s.enqueue(Event{Session: p.id, Kind: KindDivider, Time: s.now().UTC(), Data: raw})
+	}
+	s.mu.Unlock()
+	if s.onFlush != nil && len(delivered) > 0 {
+		s.onFlush(delivered)
+	}
+	return len(prunes) > 0, errors.Join(errs...)
 }
 
-func (s *Store) write(ctx context.Context, batch []Event) ([]Event, error) {
+// writeSession inserts one session's events and enforces its bounds; before > 0 means rows below it were pruned.
+func (s *Store) writeSession(ctx context.Context, id SessionID, evs []Event) (written []Event, before int64, err error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer tx.Rollback()
-	var written []Event
-	var touched []SessionID
-	seen := map[SessionID]bool{}
-	for _, ev := range batch {
+	dividers := true
+	for _, ev := range evs {
 		// Events of a deleted session are dropped.
 		res, err := tx.ExecContext(ctx, "INSERT INTO agent_events(session,seq,kind,data,time) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM agent_sessions WHERE id=?)",
 			ev.Session, ev.Seq, ev.Kind, []byte(ev.Data), ts(ev.Time), ev.Session)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			continue
-		}
-		written = append(written, ev)
-		if !seen[ev.Session] {
-			seen[ev.Session] = true
-			touched = append(touched, ev.Session)
+		if n, _ := res.RowsAffected(); n > 0 {
+			written = append(written, ev)
+			dividers = dividers && ev.Kind == KindDivider
 		}
 	}
-	now := ts(s.now())
-	for _, id := range touched {
-		if err = s.pruneSession(ctx, tx, id); err != nil {
-			return nil, err
-		}
-		if _, err = tx.ExecContext(ctx, "UPDATE agent_sessions SET updated=? WHERE id=?", now, id); err != nil {
-			return nil, err
+	if len(written) == 0 {
+		return nil, 0, tx.Commit()
+	}
+	if !dividers {
+		if before, err = s.pruneSession(ctx, tx, id, written[0].Seq); err != nil {
+			return nil, 0, err
 		}
 	}
-	if err = s.pruneTotal(ctx, tx); err != nil {
-		return nil, err
+	if err = s.setBytes(ctx, tx, id); err != nil {
+		return nil, 0, err
 	}
-	return written, tx.Commit()
+	if _, err = tx.ExecContext(ctx, "UPDATE agent_sessions SET updated=? WHERE id=?", ts(s.now()), id); err != nil {
+		return nil, 0, err
+	}
+	return written, before, tx.Commit()
 }
-
-func divider() []byte { raw, _ := json.Marshal(DividerData{Text: prunedText}); return raw }
 
 func (s *Store) setBytes(ctx context.Context, tx *sql.Tx, id SessionID) error {
 	_, err := tx.ExecContext(ctx, "UPDATE agent_sessions SET bytes=(SELECT COALESCE(SUM(length(data)),0) FROM agent_events WHERE session=?) WHERE id=?", id, id)
 	return err
 }
 
-// pruneSession replaces the oldest rows with one divider when the session exceeds its event or byte bound.
-func (s *Store) pruneSession(ctx context.Context, tx *sql.Tx, id SessionID) error {
+// pruneSession deletes the oldest rows below firstNew so the session, plus the divider to come, fits its
+// bounds. It returns the lowest surviving seq, or 0 when nothing was pruned.
+func (s *Store) pruneSession(ctx context.Context, tx *sql.Tx, id SessionID, firstNew int64) (int64, error) {
 	var count int
 	var size int64
 	if err := tx.QueryRowContext(ctx, "SELECT count(*),COALESCE(SUM(length(data)),0) FROM agent_events WHERE session=?", id).Scan(&count, &size); err != nil {
-		return err
+		return 0, err
 	}
 	if count <= s.lim.SessionEvents && size <= s.lim.SessionBytes {
-		return s.setBytes(ctx, tx, id)
-	}
-	type row struct {
-		seq  int64
-		size int64
+		return 0, nil
 	}
 	rows, err := tx.QueryContext(ctx, "SELECT seq,length(data) FROM agent_events WHERE session=? ORDER BY seq DESC", id)
 	if err != nil {
-		return err
+		return 0, err
 	}
-	var all []row
+	var seqs, sizes []int64
 	for rows.Next() {
-		var r row
-		if err = rows.Scan(&r.seq, &r.size); err != nil {
+		var seq, n int64
+		if err = rows.Scan(&seq, &n); err != nil {
 			rows.Close()
-			return err
+			return 0, err
 		}
-		all = append(all, r)
+		seqs, sizes = append(seqs, seq), append(sizes, n)
 	}
 	rows.Close()
 	if err = rows.Err(); err != nil {
-		return err
+		return 0, err
 	}
-	div := divider()
+	div, _ := json.Marshal(DividerData{Text: prunedText, BeforeSeq: math.MaxInt64})
 	kept, keptBytes := 0, int64(len(div))
-	for kept < len(all)-1 && kept < s.lim.SessionEvents-1 && keptBytes+all[kept].size <= s.lim.SessionBytes {
-		keptBytes += all[kept].size
+	for kept < len(seqs) && (seqs[kept] >= firstNew || kept < s.lim.SessionEvents-1 && keptBytes+sizes[kept] <= s.lim.SessionBytes) {
+		keptBytes += sizes[kept]
 		kept++
 	}
-	// The divider reuses the oldest pruned seq, which is below every kept row; with nothing kept it takes
-	// the newest so the counter resumes after a restart.
-	cutoff, seq := all[kept].seq, all[len(all)-1].seq
-	if kept == 0 {
-		seq = cutoff
+	if kept == len(seqs) {
+		return 0, nil
 	}
-	if _, err = tx.ExecContext(ctx, "DELETE FROM agent_events WHERE session=? AND seq<=?", id, cutoff); err != nil {
-		return err
+	if _, err = tx.ExecContext(ctx, "DELETE FROM agent_events WHERE session=? AND seq<=?", id, seqs[kept]); err != nil {
+		return 0, err
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO agent_events(session,seq,kind,data,time) VALUES(?,?,?,?,?)", id, seq, KindDivider, div, ts(s.now())); err != nil {
-		return err
-	}
-	return s.setBytes(ctx, tx, id)
+	return seqs[kept-1], nil
 }
 
-// pruneTotal clears the least recently updated sessions down to a divider until total history fits.
-func (s *Store) pruneTotal(ctx context.Context, tx *sql.Tx) error {
-	div := divider()
+// pruneTotal reduces the least recently updated sessions not written by this Flush to their newest row
+// until total history fits.
+func (s *Store) pruneTotal(ctx context.Context, touched map[SessionID]bool) ([]prune, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	skip, args := "", []any{}
+	for id := range touched {
+		skip += ",?"
+		args = append(args, id)
+	}
+	q := "SELECT id,(SELECT MAX(seq) FROM agent_events WHERE session=id) FROM agent_sessions WHERE (SELECT count(*) FROM agent_events WHERE session=id)>1"
+	if skip != "" {
+		q += " AND id NOT IN(" + skip[1:] + ")"
+	}
+	q += " ORDER BY updated,id LIMIT 1"
+	var out []prune
 	for {
 		var total int64
 		if err := tx.QueryRowContext(ctx, "SELECT COALESCE(SUM(bytes),0) FROM agent_sessions").Scan(&total); err != nil {
-			return err
+			return nil, err
 		}
 		if total <= s.lim.TotalBytes {
-			return nil
+			break
 		}
-		var id SessionID
-		var last int64
-		err := tx.QueryRowContext(ctx, "SELECT id,(SELECT MAX(seq) FROM agent_events WHERE session=id) FROM agent_sessions WHERE bytes>? ORDER BY updated,id LIMIT 1", len(div)).Scan(&id, &last)
+		var p prune
+		err := tx.QueryRowContext(ctx, q, args...).Scan(&p.id, &p.before)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil
+			break
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
-		// The divider keeps the newest seq so the counter resumes after a restart.
-		if _, err = tx.ExecContext(ctx, "DELETE FROM agent_events WHERE session=?", id); err != nil {
-			return err
+		if _, err = tx.ExecContext(ctx, "DELETE FROM agent_events WHERE session=? AND seq<?", p.id, p.before); err != nil {
+			return nil, err
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO agent_events(session,seq,kind,data,time) VALUES(?,?,?,?,?)", id, last, KindDivider, div, ts(s.now())); err != nil {
-			return err
+		if err = s.setBytes(ctx, tx, p.id); err != nil {
+			return nil, err
 		}
-		if err = s.setBytes(ctx, tx, id); err != nil {
-			return err
-		}
+		out = append(out, p)
 	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, tx.Commit()
 }
 
 // Run flushes every FlushEvery, when Append fills a batch, and once more when ctx ends.
@@ -471,6 +614,7 @@ func (s *Store) Delete(ctx context.Context, id SessionID) error {
 	}
 	s.pending = kept
 	delete(s.seqs, id)
+	delete(s.fails, id)
 	s.mu.Unlock()
 	_, err := s.db.ExecContext(ctx, "DELETE FROM agent_sessions WHERE id=?", id)
 	return err

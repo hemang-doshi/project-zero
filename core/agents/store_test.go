@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -42,6 +43,15 @@ func createSession(t *testing.T, s *Store, id SessionID, status string) {
 	}
 }
 
+func add(t *testing.T, s *Store, id SessionID, kind Kind, data any) []Event {
+	t.Helper()
+	evs, err := s.Append(id, kind, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return evs
+}
+
 func flush(t *testing.T, s *Store) {
 	t.Helper()
 	if err := s.Flush(context.Background()); err != nil {
@@ -71,7 +81,7 @@ func TestAppendMergesChunksWithinBatch(t *testing.T) {
 	s := newTestStore(t, DefaultLimits, nil)
 	createSession(t, s, "s1", "running")
 	for _, c := range []string{"Hel", "lo, ", "world"} {
-		s.Append("s1", KindAgent, AgentData{MessageID: "m1", Text: c})
+		add(t, s, "s1", KindAgent, AgentData{MessageID: "m1", Text: c})
 	}
 	flush(t, s)
 	evs := events(t, s, "s1")
@@ -86,9 +96,9 @@ func TestAppendMergesChunksWithinBatch(t *testing.T) {
 func TestChunksAcrossFlushesBecomeSeparateRows(t *testing.T) {
 	s := newTestStore(t, DefaultLimits, nil)
 	createSession(t, s, "s1", "running")
-	s.Append("s1", KindAgent, AgentData{MessageID: "m1", Text: "a"})
+	add(t, s, "s1", KindAgent, AgentData{MessageID: "m1", Text: "a"})
 	flush(t, s)
-	s.Append("s1", KindAgent, AgentData{MessageID: "m1", Text: "b"})
+	add(t, s, "s1", KindAgent, AgentData{MessageID: "m1", Text: "b"})
 	flush(t, s)
 	evs := events(t, s, "s1")
 	if len(evs) != 2 || evs[0].Seq != 1 || evs[1].Seq != 2 {
@@ -110,7 +120,7 @@ func TestLongMessageSpansRowsWithinBound(t *testing.T) {
 	for i := range 300 {
 		c := strings.Repeat(string(rune('a'+i%26)), 1024)
 		in.WriteString(c)
-		s.Append("s1", KindAgent, AgentData{MessageID: "m1", Text: c})
+		add(t, s, "s1", KindAgent, AgentData{MessageID: "m1", Text: c})
 	}
 	flush(t, s)
 	evs := events(t, s, "s1")
@@ -119,9 +129,8 @@ func TestLongMessageSpansRowsWithinBound(t *testing.T) {
 	}
 	var out strings.Builder
 	for _, ev := range evs {
-		raw, _ := json.Marshal(ev)
-		if len(raw) > 65536 {
-			t.Fatalf("row %d is %d bytes", ev.Seq, len(raw))
+		if len(ev.Data) > 65536 {
+			t.Fatalf("row %d is %d bytes", ev.Seq, len(ev.Data))
 		}
 		out.WriteString(decode[AgentData](t, ev).Text)
 	}
@@ -135,15 +144,14 @@ func TestToolOutputTruncatedAtRowBound(t *testing.T) {
 	createSession(t, s, "s1", "running")
 	code := 0
 	out := strings.Repeat("output line é\n", 200<<10/15)
-	s.Append("s1", KindToolUpdate, ToolData{ToolCallID: "t1", Content: []ToolContent{{Type: "terminal", Output: out, ExitCode: &code}}})
+	add(t, s, "s1", KindToolUpdate, ToolData{ToolCallID: "t1", Content: []ToolContent{{Type: "terminal", Output: out, ExitCode: &code}}})
 	flush(t, s)
 	evs := events(t, s, "s1")
 	if len(evs) != 1 {
 		t.Fatalf("rows = %d", len(evs))
 	}
-	raw, _ := json.Marshal(evs[0])
-	if len(raw) > 64<<10 {
-		t.Fatalf("row is %d bytes", len(raw))
+	if len(evs[0].Data) > 64<<10 {
+		t.Fatalf("row is %d bytes", len(evs[0].Data))
 	}
 	d := decode[ToolData](t, evs[0])
 	if !d.Truncated || !strings.HasPrefix(out, d.Content[0].Output) || len(d.Content[0].Output) == 0 {
@@ -162,14 +170,14 @@ func TestFlushOnBatchSize(t *testing.T) {
 	go func() { s.Run(ctx); close(done) }()
 	defer func() { cancel(); <-done }()
 	for range 63 {
-		s.Append("s1", KindUser, UserData{Text: "hi"})
+		add(t, s, "s1", KindUser, UserData{Text: "hi"})
 	}
 	select {
 	case <-flushed:
 		t.Fatal("flushed before batch size")
 	case <-time.After(50 * time.Millisecond):
 	}
-	s.Append("s1", KindUser, UserData{Text: "hi"})
+	add(t, s, "s1", KindUser, UserData{Text: "hi"})
 	select {
 	case evs := <-flushed:
 		if len(evs) != 64 {
@@ -183,37 +191,60 @@ func TestFlushOnBatchSize(t *testing.T) {
 func TestSessionEventBoundPrunesOldest(t *testing.T) {
 	lim := DefaultLimits
 	lim.SessionEvents = 10
-	s := newTestStore(t, lim, nil)
+	var delivered []Event
+	s := newTestStore(t, lim, func(evs []Event) { delivered = append(delivered, evs...) })
+	ctx := context.Background()
 	createSession(t, s, "s1", "running")
-	for range 15 {
-		s.Append("s1", KindUser, UserData{Text: "hi"})
+	for i := range 8 {
+		add(t, s, "s1", KindUser, UserData{Text: fmt.Sprint("old ", i)})
+	}
+	flush(t, s)
+	stored := map[int64]string{}
+	for _, ev := range events(t, s, "s1") {
+		stored[ev.Seq] = string(ev.Data)
+	}
+	// A batch larger than the bound is kept whole; only older rows are pruned.
+	for i := range 12 {
+		add(t, s, "s1", KindUser, UserData{Text: fmt.Sprint("new ", i)})
 	}
 	flush(t, s)
 	evs := events(t, s, "s1")
-	if len(evs) != 10 {
-		t.Fatalf("rows = %d", len(evs))
+	if len(evs) != 13 || evs[0].Seq != 9 {
+		t.Fatalf("rows = %d, first seq %d", len(evs), evs[0].Seq)
 	}
-	if evs[0].Kind != KindDivider || decode[DividerData](t, evs[0]).Text != "Earlier history removed" {
-		t.Fatalf("oldest = %s %s", evs[0].Kind, evs[0].Data)
+	last := evs[len(evs)-1]
+	if last.Kind != KindDivider || last.Seq != 21 {
+		t.Fatalf("newest = %d %s", last.Seq, last.Kind)
 	}
-	for i := 1; i < len(evs); i++ {
-		if evs[i].Seq <= evs[i-1].Seq || evs[i].Kind == KindDivider {
-			t.Fatalf("seq %d after %d (%s)", evs[i].Seq, evs[i-1].Seq, evs[i].Kind)
-		}
+	if d := decode[DividerData](t, last); d.Text != "Earlier history removed" || d.BeforeSeq != 9 {
+		t.Fatalf("divider = %+v", d)
 	}
-	if evs[len(evs)-1].Seq != 15 {
-		t.Fatalf("newest seq = %d", evs[len(evs)-1].Seq)
+	if got := delivered[len(delivered)-1]; got.Seq != 21 || got.Kind != KindDivider {
+		t.Fatalf("divider not delivered: %+v", got)
 	}
-	// A second prune keeps a single divider.
-	for range 5 {
-		s.Append("s1", KindUser, UserData{Text: "hi"})
+	for _, ev := range evs {
+		stored[ev.Seq] = string(ev.Data)
+	}
+	// Bounded prune of older rows when the batch fits.
+	for range 3 {
+		add(t, s, "s1", KindUser, UserData{Text: "more"})
 	}
 	flush(t, s)
 	evs = events(t, s, "s1")
-	if len(evs) != 10 || evs[0].Kind != KindDivider || evs[1].Kind == KindDivider || evs[9].Seq != 20 {
-		t.Fatalf("after second prune: %d rows, first %s, last seq %d", len(evs), evs[0].Kind, evs[len(evs)-1].Seq)
+	if len(evs) != 10 || evs[len(evs)-1].Kind != KindDivider || decode[DividerData](t, evs[len(evs)-1]).BeforeSeq != evs[0].Seq {
+		t.Fatalf("after second prune: %d rows, last %s", len(evs), evs[len(evs)-1].Kind)
 	}
-	r, err := s.Session(context.Background(), "s1")
+	for i := 1; i < len(evs); i++ {
+		if evs[i].Seq <= evs[i-1].Seq {
+			t.Fatalf("seq %d after %d", evs[i].Seq, evs[i-1].Seq)
+		}
+	}
+	for _, ev := range evs {
+		if prev, ok := stored[ev.Seq]; ok && prev != string(ev.Data) {
+			t.Fatalf("row %d changed", ev.Seq)
+		}
+	}
+	r, err := s.Session(ctx, "s1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,30 +260,164 @@ func TestSessionEventBoundPrunesOldest(t *testing.T) {
 func TestTotalBoundPrunesLeastRecentlyUpdated(t *testing.T) {
 	lim := DefaultLimits
 	lim.TotalBytes = 3000
-	s := newTestStore(t, lim, nil)
+	var delivered []Event
+	s := newTestStore(t, lim, func(evs []Event) { delivered = append(delivered, evs...) })
 	createSession(t, s, "old", "idle")
 	createSession(t, s, "new", "idle")
-	text := strings.Repeat("x", 1000)
-	s.Append("old", KindUser, UserData{Text: text})
+	text := strings.Repeat("x", 900)
+	add(t, s, "old", KindUser, UserData{Text: text})
+	add(t, s, "old", KindUser, UserData{Text: text})
 	flush(t, s)
-	s.Append("new", KindUser, UserData{Text: text})
+	add(t, s, "new", KindUser, UserData{Text: text})
 	flush(t, s)
-	if len(events(t, s, "old")) != 1 {
+	if len(events(t, s, "old")) != 2 {
 		t.Fatal("pruned below the bound")
 	}
-	s.Append("new", KindUser, UserData{Text: text})
+	delivered = nil
+	add(t, s, "new", KindUser, UserData{Text: text})
 	flush(t, s)
 	old := events(t, s, "old")
-	if len(old) != 1 || old[0].Kind != KindDivider || old[0].Seq != 1 {
+	if len(old) != 2 || old[0].Seq != 2 || old[1].Kind != KindDivider || decode[DividerData](t, old[1]).BeforeSeq != 2 {
 		t.Fatalf("old = %+v", old)
 	}
-	if n := len(events(t, s, "new")); n != 2 {
-		t.Fatalf("new rows = %d", n)
+	newEvs := events(t, s, "new")
+	if len(newEvs) != 2 {
+		t.Fatalf("new rows = %d (touched session pruned)", len(newEvs))
+	}
+	exists := map[string]bool{}
+	for _, ev := range append(old, newEvs...) {
+		exists[fmt.Sprint(ev.Session, ev.Seq)] = true
+	}
+	if len(delivered) != 2 {
+		t.Fatalf("delivered %d rows", len(delivered))
+	}
+	for _, ev := range delivered {
+		if !exists[fmt.Sprint(ev.Session, ev.Seq)] {
+			t.Fatalf("delivered missing row %s/%d", ev.Session, ev.Seq)
+		}
 	}
 	// The seq counter survives pruning and reload.
 	s2 := NewStore(s.db, s.now, lim, nil)
-	if ev := s2.Append("old", KindUser, UserData{Text: "x"}); ev.Seq != 2 {
-		t.Fatalf("next seq = %d", ev.Seq)
+	if evs := add(t, s2, "old", KindUser, UserData{Text: "x"}); evs[0].Seq != 4 {
+		t.Fatalf("next seq = %d", evs[0].Seq)
+	}
+}
+
+func TestAppendSeqLoadFailureDoesNotPoison(t *testing.T) {
+	s := newTestStore(t, DefaultLimits, nil)
+	createSession(t, s, "s1", "running")
+	for range 3 {
+		add(t, s, "s1", KindUser, UserData{Text: "hi"})
+	}
+	flush(t, s)
+	s2 := NewStore(s.db, s.now, DefaultLimits, nil)
+	if _, err := s.db.Exec("ALTER TABLE agent_events RENAME TO agent_events_off"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s2.Append("s1", KindUser, UserData{Text: "lost"}); err == nil {
+		t.Fatal("append succeeded without a seq")
+	}
+	if _, err := s.db.Exec("ALTER TABLE agent_events_off RENAME TO agent_events"); err != nil {
+		t.Fatal(err)
+	}
+	if evs := add(t, s2, "s1", KindUser, UserData{Text: "kept"}); evs[0].Seq != 4 {
+		t.Fatalf("seq = %d", evs[0].Seq)
+	}
+	flush(t, s2)
+	evs := events(t, s2, "s1")
+	if len(evs) != 4 || evs[3].Seq != 4 || decode[UserData](t, evs[3]).Text != "kept" {
+		t.Fatalf("events = %+v", evs)
+	}
+}
+
+func TestOversizedAgentChunkSplitsRows(t *testing.T) {
+	s := newTestStore(t, DefaultLimits, nil)
+	createSession(t, s, "s1", "running")
+	in := strings.Repeat("ab\"c é ", 200<<10/10)
+	add(t, s, "s1", KindAgent, AgentData{MessageID: "m1", Text: in})
+	flush(t, s)
+	evs := events(t, s, "s1")
+	if len(evs) < 3 {
+		t.Fatalf("rows = %d", len(evs))
+	}
+	var out strings.Builder
+	for _, ev := range evs {
+		d := decode[AgentData](t, ev)
+		if len(ev.Data) > 64<<10 || d.MessageID != "m1" {
+			t.Fatalf("row %d: %d bytes, id %q", ev.Seq, len(ev.Data), d.MessageID)
+		}
+		out.WriteString(d.Text)
+	}
+	if out.String() != in {
+		t.Fatal("concatenated text differs from input")
+	}
+}
+
+func TestOversizedUserTextSplitsWithContinued(t *testing.T) {
+	s := newTestStore(t, DefaultLimits, nil)
+	createSession(t, s, "s1", "running")
+	in := strings.Repeat("user text ", 200<<10/10)
+	got := add(t, s, "s1", KindUser, UserData{Text: in, Attachments: []Attachment{{Type: "file", URI: "file:///a"}}})
+	flush(t, s)
+	evs := events(t, s, "s1")
+	if len(evs) < 4 || len(got) != len(evs) {
+		t.Fatalf("rows = %d, returned %d", len(evs), len(got))
+	}
+	var out strings.Builder
+	for i, ev := range evs {
+		d := decode[UserData](t, ev)
+		if len(ev.Data) > 64<<10 || d.Continued != (i > 0) || (len(d.Attachments) == 1) != (i == 0) {
+			t.Fatalf("row %d: %d bytes, continued %v, attachments %d", i, len(ev.Data), d.Continued, len(d.Attachments))
+		}
+		out.WriteString(d.Text)
+	}
+	if out.String() != in {
+		t.Fatal("concatenated text differs from input")
+	}
+}
+
+func TestOversizedPlanRejected(t *testing.T) {
+	s := newTestStore(t, DefaultLimits, nil)
+	createSession(t, s, "s1", "running")
+	_, err := s.Append("s1", KindPlan, PlanData{Entries: []PlanEntry{{Content: strings.Repeat("x", 70<<10)}}})
+	if err == nil || !strings.HasPrefix(err.Error(), "VALIDATION: event exceeds row bound") {
+		t.Fatalf("err = %v", err)
+	}
+	flush(t, s)
+	if n := len(events(t, s, "s1")); n != 0 {
+		t.Fatalf("rows = %d", n)
+	}
+}
+
+func TestFailingSessionDoesNotBlockOthers(t *testing.T) {
+	s := newTestStore(t, DefaultLimits, nil)
+	ctx := context.Background()
+	createSession(t, s, "bad", "running")
+	createSession(t, s, "good", "running")
+	if _, err := s.db.Exec(`CREATE TRIGGER fail BEFORE INSERT ON agent_events WHEN NEW.session='bad' BEGIN SELECT RAISE(ABORT,'boom'); END`); err != nil {
+		t.Fatal(err)
+	}
+	add(t, s, "bad", KindUser, UserData{Text: "x"})
+	for i := range 5 {
+		add(t, s, "good", KindUser, UserData{Text: "y"})
+		if err := s.Flush(ctx); err == nil {
+			t.Fatalf("flush %d succeeded", i)
+		}
+		if n := len(events(t, s, "good")); n != i+1 {
+			t.Fatalf("flush %d: good rows = %d", i, n)
+		}
+	}
+	if _, err := s.db.Exec("DROP TRIGGER fail"); err != nil {
+		t.Fatal(err)
+	}
+	flush(t, s)
+	if n := len(events(t, s, "bad")); n != 0 {
+		t.Fatalf("dropped batch was retried: %d rows", n)
+	}
+	add(t, s, "bad", KindUser, UserData{Text: "z"})
+	flush(t, s)
+	if evs := events(t, s, "bad"); len(evs) != 1 || evs[0].Seq != 2 {
+		t.Fatalf("bad = %+v", evs)
 	}
 }
 
@@ -260,9 +425,9 @@ func TestDeleteRemovesEvents(t *testing.T) {
 	s := newTestStore(t, DefaultLimits, nil)
 	ctx := context.Background()
 	createSession(t, s, "s1", "idle")
-	s.Append("s1", KindUser, UserData{Text: "hi"})
+	add(t, s, "s1", KindUser, UserData{Text: "hi"})
 	flush(t, s)
-	s.Append("s1", KindUser, UserData{Text: "pending"})
+	add(t, s, "s1", KindUser, UserData{Text: "pending"})
 	if err := s.Delete(ctx, "s1"); err != nil {
 		t.Fatal(err)
 	}

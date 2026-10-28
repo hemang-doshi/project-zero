@@ -52,6 +52,7 @@ type Attachment struct {
 type UserData struct {
 	Text        string       `json:"text"`
 	Attachments []Attachment `json:"attachments,omitempty"`
+	Continued   bool         `json:"continued,omitempty"` // continues the previous row's text
 }
 
 type AgentData struct {
@@ -60,7 +61,8 @@ type AgentData struct {
 }
 
 type ThoughtData struct {
-	Text string `json:"text"`
+	Text      string `json:"text"`
+	Continued bool   `json:"continued,omitempty"` // continues the previous row's text
 }
 
 type Location struct {
@@ -170,7 +172,8 @@ type InfoData struct {
 }
 
 type DividerData struct {
-	Text string `json:"text"`
+	Text      string `json:"text"`
+	BeforeSeq int64  `json:"beforeSeq,omitempty"` // lowest surviving seq after pruning
 }
 
 type TurnEndData struct {
