@@ -60,6 +60,7 @@ func run() error {
 	r.MacAudio = *audio
 	go r.RunAudio(ctx)
 	go r.RunIntegrations(ctx)
+	go r.RunMaintenance(ctx)
 	var ca *identity.Authority
 	if !*local {
 		ca, e = identity.Load("project-zero.runtime-authority")
