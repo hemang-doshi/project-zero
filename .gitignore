@@ -16,3 +16,6 @@ apps/desktop/node_modules/
 apps/desktop/out/
 !apps/desktop/build/
 !apps/desktop/build/**
+
+# Brainstorming companion mockups (local only)
+.superpowers/
