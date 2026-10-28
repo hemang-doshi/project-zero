@@ -52,7 +52,7 @@ func caps(ctx context.Context, a *agent, sid acp.SessionId) (acp.PromptResponse,
 }
 
 // tools: three completed read calls, one edit with a diff, one execute with a
-// text block "ok".
+// text block "ok" and rawOutput exitCode 0.
 func tools(ctx context.Context, a *agent, sid acp.SessionId) (acp.PromptResponse, error) {
 	for i, f := range []string{"a.go", "b.go", "c.go"} {
 		u := acp.StartReadToolCall(acp.ToolCallId("read-"+string(rune('1'+i))), "Read "+f, f,
@@ -69,6 +69,7 @@ func tools(ctx context.Context, a *agent, sid acp.SessionId) (acp.PromptResponse
 	exec := acp.StartToolCall("exec-1", "go test ./...",
 		acp.WithStartKind(acp.ToolKindExecute),
 		acp.WithStartStatus(acp.ToolCallStatusCompleted),
+		acp.WithStartRawOutput(map[string]any{"exitCode": 0}),
 		acp.WithStartContent([]acp.ToolCallContent{acp.ToolContent(acp.TextBlock("ok"))}))
 	for _, u := range []acp.SessionUpdate{edit, exec} {
 		if err := a.update(ctx, sid, u); err != nil {

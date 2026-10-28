@@ -1,0 +1,47 @@
+package agents
+
+import (
+	"context"
+	"errors"
+)
+
+// Adapter is one agent process speaking a session protocol. Updates and
+// permission requests arrive through the Callbacks given at construction.
+type Adapter interface {
+	Start(ctx context.Context) (Capabilities, error)
+	NewSession(ctx context.Context, cwd string) (AgentSessionID, error)
+	LoadSession(ctx context.Context, id AgentSessionID, cwd string) error // only when Capabilities.LoadSession
+	Prompt(ctx context.Context, id AgentSessionID, blocks []Block) (StopReason, error)
+	Cancel(ctx context.Context, id AgentSessionID) error
+	SetConfigOption(ctx context.Context, id AgentSessionID, option, value string) error
+	Close() error
+}
+
+type Capabilities struct {
+	LoadSession, Image bool
+	AuthMethods        []string
+}
+
+// Block is one prompt content item: text, image (Data, MimeType) or
+// resource_link (URI).
+type Block struct {
+	Type, Text, URI, MimeType string
+	Data                      []byte
+}
+
+type StopReason string
+
+type PermissionRequest struct {
+	ID, ToolCallID, Title, ToolKind, Command string
+	Paths                                    []string
+	Options                                  []PermissionOption
+}
+
+type Callbacks struct {
+	// Update is called synchronously, in the agent's notification order.
+	Update func(AgentSessionID, Kind, any)
+	// Permission returns the chosen option id, or cancelled=true.
+	Permission func(context.Context, AgentSessionID, PermissionRequest) (optionID string, cancelled bool)
+}
+
+var ErrAuthRequired = errors.New("auth required")
