@@ -12,8 +12,10 @@ type airlockCase struct {
 	Name   string `json:"name"`
 	Text   string `json:"text"`
 	Repeat *struct {
-		Char  string `json:"char"`
-		Count int    `json:"count"`
+		Prefix string `json:"prefix"`
+		Char   string `json:"char"`
+		Count  int    `json:"count"`
+		Suffix string `json:"suffix"`
 	} `json:"repeat"`
 	State  string    `json:"state"`
 	Reason string    `json:"reason"`
@@ -36,7 +38,7 @@ func TestAirlockSharedFixture(t *testing.T) {
 		t.Run(c.Name, func(t *testing.T) {
 			text := c.Text
 			if c.Repeat != nil {
-				text = strings.Repeat(c.Repeat.Char, c.Repeat.Count)
+				text = c.Repeat.Prefix + strings.Repeat(c.Repeat.Char, c.Repeat.Count) + c.Repeat.Suffix
 			}
 			got := ScanPrompt(text)
 			if got.State != c.State || got.Reason != c.Reason {

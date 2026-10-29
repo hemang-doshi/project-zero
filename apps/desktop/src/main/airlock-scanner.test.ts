@@ -39,6 +39,7 @@ describe('scanPrompt', () => {
   type FixtureCase = {
     name: string
     text?: string
+    repeat?: { prefix?: string; char: string; count: number; suffix?: string }
     goOnly?: boolean
     state: string
     hits: unknown[]
@@ -50,7 +51,11 @@ describe('scanPrompt', () => {
   ).filter((c) => !c.goOnly)
 
   it.each(cases)('shared fixture: $name', (c) => {
-    const result = scanPrompt(c.text)
+    const result = scanPrompt(
+      c.repeat
+        ? (c.repeat.prefix ?? '') + c.repeat.char.repeat(c.repeat.count) + (c.repeat.suffix ?? '')
+        : c.text
+    )
     expect(result.state).toBe(c.state)
     expect(result.state === 'blocked' ? [] : result.hits).toEqual(c.hits)
   })

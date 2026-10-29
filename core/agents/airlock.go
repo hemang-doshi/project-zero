@@ -37,7 +37,7 @@ var (
 	pemBeginRe = regexp.MustCompile(`-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----`)
 	pemEndRe   = regexp.MustCompile(`-----END (?:RSA |EC |OPENSSH )?PRIVATE KEY-----`)
 	tokenRe    = regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b`)
-	secretRe   = regexp.MustCompile(`(?i)\b(?:password|passwd|api[_-]?key|secret[_-]?key|access[_-]?token)[` + jsSpace + `]*[:=][` + jsSpace + `]*["']?([^` + jsSpace + `"';,]{8,})`)
+	secretRe   = regexp.MustCompile(`(?i)\b(?:password|passwd|api[_-]?key|secret[_-]?key|access[_-]?token)[` + jsSpace + `]*[:=][` + jsSpace + `]*["']?([^` + jsSpace + `"';,]{4,})`)
 	placeholRe = regexp.MustCompile(`(?i)^(?:inputValue|passwordValue|secretValue|your[_-]?\w+|<[^>]+>)$`)
 	bearerRe   = regexp.MustCompile(`(?i)\bBearer[` + jsSpace + `]+([A-Za-z0-9._~-]{16,})\b`)
 	cardRe     = regexp.MustCompile(`(?:\d[ -]?){13,19}`)
@@ -65,6 +65,17 @@ func luhn(digits string) bool {
 
 // utf16Offsets maps byte offsets to UTF-16 code-unit offsets; nil means the
 // text is ASCII and offsets are identical.
+func utf16Len(s string) int {
+	n := 0
+	for _, r := range s {
+		n++
+		if r >= 0x10000 {
+			n++
+		}
+	}
+	return n
+}
+
 func utf16Offsets(text string) []int {
 	ascii := true
 	for i := 0; i < len(text); i++ {
@@ -120,7 +131,9 @@ type rawHit struct {
 // the size limit is 1 MiB; invalid UTF-8 is blocked as invalid-input; the PEM
 // detector is coded by hand because RE2 caps repetition at 1000; and RE2's
 // case folding also equates U+017F and U+212A with s and k under (?i), so Go
-// can hold a few exotic spellings the TS scanner would not (never the reverse).
+// can hold a few exotic spellings the TS scanner would not. Quantifier counts
+// are runes in RE2 but UTF-16 units in JS, so the secret-assignment minimum is
+// re-checked in units after matching.
 func ScanPrompt(text string) ScanResult {
 	if len(text) > maxPromptBytes {
 		return ScanResult{State: "blocked", Hits: []ScanHit{}, Reason: "too-large"}
@@ -172,7 +185,8 @@ func ScanPrompt(text string) ScanResult {
 		add("credential", "known-token-prefix", m[0], m[1], "high")
 	}
 	for _, m := range secretRe.FindAllStringSubmatchIndex(text, -1) {
-		if placeholRe.MatchString(text[m[2]:m[3]]) {
+		// {4,} is the fewest runes that can reach 8 UTF-16 units; enforce 8 units here.
+		if utf16Len(text[m[2]:m[3]]) < 8 || placeholRe.MatchString(text[m[2]:m[3]]) {
 			continue
 		}
 		add("credential", "secret-assignment", m[2], m[3], "high")

@@ -412,6 +412,139 @@
     ]
   },
   {
+    "name": "holds secret value of 8 UTF-16 units in 4 emoji",
+    "text": "password = 🔐🔐🔐🔐",
+    "state": "held",
+    "hits": [
+      {
+        "category": "credential",
+        "detectorId": "secret-assignment",
+        "confidence": "high",
+        "start": 11,
+        "end": 19
+      }
+    ]
+  },
+  {
+    "name": "clear secret value of 6 UTF-16 units in 3 emoji",
+    "text": "password = 🔐🔐🔐",
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "clear unterminated pem begin",
+    "text": "-----BEGIN PRIVATE KEY-----\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "holds pem body of exactly 8192 ascii units",
+    "repeat": {
+      "prefix": "-----BEGIN PRIVATE KEY-----",
+      "char": "a",
+      "count": 8192,
+      "suffix": "-----END PRIVATE KEY-----"
+    },
+    "state": "held",
+    "hits": [
+      {
+        "category": "private-key",
+        "detectorId": "pem-private-key",
+        "confidence": "high",
+        "start": 0,
+        "end": 8244
+      }
+    ]
+  },
+  {
+    "name": "clear pem body of 8193 two-byte units",
+    "repeat": {
+      "prefix": "-----BEGIN PRIVATE KEY-----",
+      "char": "é",
+      "count": 8193,
+      "suffix": "-----END PRIVATE KEY-----"
+    },
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "holds pem body of 4096 astral chars (8192 units)",
+    "repeat": {
+      "prefix": "-----BEGIN PRIVATE KEY-----",
+      "char": "😀",
+      "count": 4096,
+      "suffix": "-----END PRIVATE KEY-----"
+    },
+    "state": "held",
+    "hits": [
+      {
+        "category": "private-key",
+        "detectorId": "pem-private-key",
+        "confidence": "high",
+        "start": 0,
+        "end": 8244
+      }
+    ]
+  },
+  {
+    "name": "clear pem body of 4097 astral chars (8194 units)",
+    "repeat": {
+      "prefix": "-----BEGIN PRIVATE KEY-----",
+      "char": "😀",
+      "count": 4097,
+      "suffix": "-----END PRIVATE KEY-----"
+    },
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "holds ec private key",
+    "text": "-----BEGIN EC PRIVATE KEY-----\nabc\n-----END EC PRIVATE KEY-----",
+    "state": "held",
+    "hits": [
+      {
+        "category": "private-key",
+        "detectorId": "pem-private-key",
+        "confidence": "high",
+        "start": 0,
+        "end": 63
+      }
+    ]
+  },
+  {
+    "name": "holds openssh private key",
+    "text": "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----",
+    "state": "held",
+    "hits": [
+      {
+        "category": "private-key",
+        "detectorId": "pem-private-key",
+        "confidence": "high",
+        "start": 0,
+        "end": 73
+      }
+    ]
+  },
+  {
+    "name": "holds second pem after first begin is too far from any end",
+    "repeat": {
+      "prefix": "-----BEGIN PRIVATE KEY-----",
+      "char": "a",
+      "count": 8200,
+      "suffix": "\n-----BEGIN PRIVATE KEY-----\nk\n-----END PRIVATE KEY-----"
+    },
+    "state": "held",
+    "hits": [
+      {
+        "category": "private-key",
+        "detectorId": "pem-private-key",
+        "confidence": "high",
+        "start": 8228,
+        "end": 8283
+      }
+    ]
+  },
+  {
     "name": "blocks prompts above 1 MiB",
     "goOnly": true,
     "repeat": {
