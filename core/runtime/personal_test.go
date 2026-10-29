@@ -114,7 +114,7 @@ func TestHybridDisplayNegotiationKeepsLegacyPayload(t *testing.T) {
 	if _, ok := a["agent"]; ok {
 		t.Fatal("legacy payload changed")
 	}
-	if b["agent"] != "UNAVAILABLE" {
+	if b["agent"] != "NONE" {
 		t.Fatalf("%v", b)
 	}
 }

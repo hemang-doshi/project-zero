@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -80,5 +81,17 @@ func TestNotificationClaimCannotRepeatOrOutliveDisable(t *testing.T) {
 	command(t, r, "disable", "policies.disable", map[string]any{"id": "focus-break"})
 	if _, e := r.Execute(context.Background(), "owner", Request{ID: "third-claim", Op: "notifications.claim", Body: b}); e == nil {
 		t.Fatal("disabled delivery")
+	}
+}
+
+func TestAutomationsListExcludesCodexCompletion(t *testing.T) {
+	r := openTest(t, filepath.Join(t.TempDir(), "zero.db"))
+	got, e := r.Policies(context.Background())
+	if e != nil || len(got) != 2 || got[0].ID != "git-refresh" || got[1].ID != "focus-break" {
+		t.Fatalf("%+v %v", got, e)
+	}
+	_, e = r.Execute(context.Background(), "owner", Request{ID: "c", Op: "policies.apply", Body: json.RawMessage(`{"id":"codex-completion"}`)})
+	if e == nil || !strings.Contains(e.Error(), "VALIDATION: unknown automation") {
+		t.Fatalf("%v", e)
 	}
 }

@@ -43,7 +43,7 @@ func (r *Runtime) integrationAction(ctx context.Context, tx *sql.Tx, q Request, 
 	if e := json.Unmarshal(q.Body, &b); e != nil {
 		return e
 	}
-	if b.ID != "git" && b.ID != "spotify" && b.ID != "codex" {
+	if b.ID != "git" && b.ID != "spotify" {
 		return fmt.Errorf("VALIDATION: unknown integration")
 	}
 	old, e := readIntegration(ctx, tx, b.ID)
@@ -52,9 +52,6 @@ func (r *Runtime) integrationAction(ctx context.Context, tx *sql.Tx, q Request, 
 	}
 	switch q.Op {
 	case "integrations.connect":
-		if b.ID == "codex" {
-			return fmt.Errorf("VALIDATION: Codex desktop observation unavailable; hook compatibility unproven")
-		}
 		old.Enabled = true
 		old.Status = "PENDING"
 		old.Message = ""
@@ -149,7 +146,7 @@ func (r *Runtime) Integrations(ctx context.Context) ([]Integration, error) {
 	}
 	defer tx.Rollback()
 	out := []Integration{}
-	for _, id := range []string{"git", "spotify", "codex"} {
+	for _, id := range []string{"git", "spotify"} {
 		v, e := readIntegration(ctx, tx, id)
 		if e != nil {
 			return nil, e
@@ -159,10 +156,6 @@ func (r *Runtime) Integrations(ctx context.Context) ([]Integration, error) {
 				v.Data = map[string]string{}
 			}
 			v.Data["audio_capture"] = r.audioHealth()
-		}
-		if id == "codex" {
-			v.Status = "UNAVAILABLE"
-			v.Message = "Desktop observation not connected"
 		}
 		age := 45 * time.Second
 		if id == "spotify" {

@@ -125,7 +125,7 @@ func shortText(s string) string {
 func (r *Runtime) displayPayload(ctx context.Context, tx *sql.Tx, node string, s Session) (json.RawMessage, error) {
 	v := map[string]any{"project": s.Project, "state": s.State, "elapsed_ms": s.ElapsedMS, "since_ms": s.SinceMS, "revision": s.Revision}
 	if hybrid(ctx, tx, node) {
-		v["agent"] = "UNAVAILABLE"
+		v["agent"] = latestAgentStatus(ctx, tx)
 		v["git"] = "UNAVAILABLE"
 		v["media"] = "UNAVAILABLE"
 		v["track"] = ""

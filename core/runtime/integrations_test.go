@@ -239,3 +239,31 @@ func TestSyncIntegrationSteadyUnavailableKeepsError(t *testing.T) {
 		t.Fatalf("steady outage committed %d -> %d", rev1, rev)
 	}
 }
+
+func TestIntegrationsListExcludesCodex(t *testing.T) {
+	r := openTest(t, filepath.Join(t.TempDir(), "zero.db"))
+	got, e := r.Integrations(context.Background())
+	if e != nil || len(got) != 2 || got[0].ID != "git" || got[1].ID != "spotify" {
+		t.Fatalf("%+v %v", got, e)
+	}
+	_, e = r.Execute(context.Background(), "owner", Request{ID: "c", Op: "integrations.connect", Body: json.RawMessage(`{"id":"codex"}`)})
+	if e == nil || !strings.Contains(e.Error(), "VALIDATION: unknown integration") {
+		t.Fatalf("%v", e)
+	}
+}
+
+func TestLatestAgentStatus(t *testing.T) {
+	r := openTest(t, filepath.Join(t.TempDir(), "zero.db"))
+	ctx := context.Background()
+	if s := r.LatestAgentStatus(ctx); s != "NONE" {
+		t.Fatal(s)
+	}
+	for _, v := range [][3]string{{"a", "running", "2026-01-01T00:00:01Z"}, {"b", "idle", "2026-01-01T00:00:02Z"}} {
+		if _, e := r.DB().Exec("INSERT INTO agent_sessions(id,adapter,cwd,status,created,updated) VALUES(?,'x','/',?,?,?)", v[0], v[1], v[2], v[2]); e != nil {
+			t.Fatal(e)
+		}
+	}
+	if s := r.LatestAgentStatus(ctx); s != "IDLE" {
+		t.Fatal(s)
+	}
+}

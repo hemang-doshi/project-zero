@@ -145,3 +145,18 @@ func (r *Runtime) ProjectByID(ctx context.Context, id string) (Project, error) {
 	}
 	return Project{}, fmt.Errorf("VALIDATION: unknown project")
 }
+
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func latestAgentStatus(ctx context.Context, q rowQuerier) string {
+	var status string
+	if q.QueryRowContext(ctx, "SELECT status FROM agent_sessions ORDER BY updated DESC,id DESC LIMIT 1").Scan(&status) != nil || status == "" {
+		return "NONE"
+	}
+	return strings.ToUpper(status)
+}
+
+// LatestAgentStatus is the upper-cased status of the most recently updated agent session, or NONE.
+func (r *Runtime) LatestAgentStatus(ctx context.Context) string { return latestAgentStatus(ctx, r.db) }

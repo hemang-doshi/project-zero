@@ -53,11 +53,8 @@ func (r *Runtime) policyAction(ctx context.Context, tx *sql.Tx, q Request, v *Re
 		f.State = "REVIEWED"
 		return saveEntity(ctx, tx, q.ID, "firing", b.ID, f, r.Now())
 	}
-	if b.ID != "git-refresh" && b.ID != "focus-break" && b.ID != "codex-completion" {
-		return fmt.Errorf("VALIDATION: unknown policy")
-	}
-	if b.ID == "codex-completion" && q.Op == "policies.apply" {
-		return fmt.Errorf("VALIDATION: Codex observation unavailable")
+	if b.ID != "git-refresh" && b.ID != "focus-break" {
+		return fmt.Errorf("VALIDATION: unknown automation")
 	}
 	p := Policy{ID: b.ID, Enabled: q.Op == "policies.apply", Status: "READY"}
 	if !p.Enabled {
@@ -108,13 +105,10 @@ func (r *Runtime) Policies(ctx context.Context) ([]Policy, error) {
 	}
 	defer tx.Rollback()
 	out := []Policy{}
-	for _, id := range []string{"git-refresh", "focus-break", "codex-completion"} {
+	for _, id := range []string{"git-refresh", "focus-break"} {
 		p := Policy{ID: id, Enabled: policyEnabled(ctx, tx, id), Status: "READY"}
 		if !p.Enabled {
 			p.Status = "DISABLED"
-		}
-		if id == "codex-completion" {
-			p.Status = "UNAVAILABLE"
 		}
 		out = append(out, p)
 	}

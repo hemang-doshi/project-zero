@@ -186,7 +186,7 @@ void display_status(const zero_view *v, bool online, int64_t elapsed) {
  wave_y=101;media_playing=!strcmp(v->media,"playing");
  for(int i=0;i<14;i++)rect(90+i*2,wave_y-history[i],1,history[i]*2+1,accent);
  snprintf(b,sizeof(b),"GIT %.35s",v->git[0]?v->git:"UNAVAILABLE");segment(6,128,b,0,19,muted);
- snprintf(b,sizeof(b),"CODEX %.33s",v->agent[0]?v->agent:"UNAVAILABLE");segment(6,139,b,0,19,muted);
+ snprintf(b,sizeof(b),"AGENT %.33s",v->agent[0]?v->agent:"NONE");segment(6,139,b,0,19,muted);
  rect(6,151,4,4,online?accent:0xf800);text(15,150,online?"ONLINE":"OFFLINE",1,online?accent:0xf800);text(86,150,ZERO_VERSION,1,muted);
  flush();
 }

@@ -24,3 +24,11 @@ func TestLocalIntentIsReviewableAndResolvesAliases(t *testing.T) {
 		t.Fatalf("%+v %v", v, e)
 	}
 }
+
+func TestIntentFallbackReason(t *testing.T) {
+	r := openTest(t, filepath.Join(t.TempDir(), "zero.db"))
+	v, e := r.ParseIntent(context.Background(), "deploy everything")
+	if e != nil || v.Reason != "Use a known focus command or clarify the registered project" {
+		t.Fatalf("%+v %v", v, e)
+	}
+}

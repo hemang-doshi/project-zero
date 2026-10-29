@@ -96,7 +96,7 @@ func parseIntent(ctx context.Context, q queryer, text string) (Intent, error) {
 			return v, nil
 		}
 	}
-	v.Reason = "Use a known focus command or clarify the registered project; Codex parsing is not connected"
+	v.Reason = "Use a known focus command or clarify the registered project"
 	return v, nil
 }
 func (r *Runtime) ParseIntent(ctx context.Context, text string) (Intent, error) {
