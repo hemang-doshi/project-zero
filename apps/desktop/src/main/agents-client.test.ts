@@ -7,6 +7,7 @@ import {
   AGENT_EVENT_KINDS,
   agentCommand,
   listAgents,
+  AgentWatches,
   streamSession,
   type AgentEvent
 } from './agents-client'
@@ -80,6 +81,77 @@ describe('agents-client', () => {
     const seen = hits
     await new Promise((r) => setTimeout(r, 60))
     expect(hits).toBeLessThanOrEqual(seen + 1)
+  })
+
+  it('permanent 4xx pushes closed and frees the watch', async () => {
+    const sock = await fake((_req, res) => {
+      res.writeHead(400, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ error: 'VALIDATION: unknown session' }))
+    })
+    const pushed: unknown[] = []
+    const watches = new AgentWatches(sock)
+    watches.setSink((m) => pushed.push(m))
+    const watch = watches.watch('gone', 0)
+    await vi_waitFor(() => pushed.length === 1)
+    expect(pushed[0]).toEqual({ type: 'closed', watch, status: 400 })
+    expect(watches.unwatch(watch)).toBe(false) // entry already freed
+  })
+
+  it('accepts a maximal 64 KiB event row', async () => {
+    const big: AgentEvent = { ...ev(1), data: { text: 'x'.repeat(65_536) } }
+    const sock = await fake((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.write(frame(big))
+    })
+    const got: number[] = []
+    const stop = streamSession(sock, 's1', 0, (e) => got.push(e.seq), { minDelayMs: 10 })
+    await vi_waitFor(() => got.length === 1)
+    stop()
+  })
+
+  it('repeated parse failure closes instead of looping', async () => {
+    let hits = 0
+    const sock = await fake((_req, res) => {
+      hits++
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.write(`event: agent\ndata: ${'x'.repeat(2 * 1024 * 1024)}\n\n`)
+    })
+    const closed: Array<number | string> = []
+    const stop = streamSession(
+      sock,
+      's1',
+      0,
+      () => {},
+      { minDelayMs: 5, maxDelayMs: 10 },
+      (s) => closed.push(s)
+    )
+    await vi_waitFor(() => closed.length === 1)
+    await new Promise((r) => setTimeout(r, 60))
+    stop()
+    expect(closed).toEqual(['frame-too-large'])
+    expect(hits).toBe(3)
+  })
+
+  it('does not advance the resume point when onEvent throws', async () => {
+    const afters: string[] = []
+    const sock = await fake((req, res) => {
+      afters.push(new URL(req.url ?? '', 'http://x').searchParams.get('after') ?? '')
+      res.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      res.write(frame(ev(1)))
+    })
+    let calls = 0
+    const stop = streamSession(
+      sock,
+      's1',
+      0,
+      () => {
+        if (++calls === 1) throw new Error('boom')
+      },
+      { minDelayMs: 5, maxDelayMs: 10 }
+    )
+    await vi_waitFor(() => calls >= 2)
+    stop()
+    expect(afters.slice(0, 2)).toEqual(['0', '0'])
   })
 
   it('fixture kinds match AgentEventKind', () => {

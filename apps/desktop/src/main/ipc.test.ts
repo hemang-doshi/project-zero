@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import * as fs from 'node:fs'
+import { EventEmitter } from 'node:events'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import type { BridgeDeps, HarnessId, RpcEvent } from './bridges'
@@ -874,9 +875,11 @@ describe('agents ops', () => {
     const watches = new AgentWatches('/tmp/none.sock', fns)
     const send = vi.fn()
     let onClosed = (): void => {}
+    const wc = new EventEmitter() as EventEmitter & { send: typeof send }
+    wc.send = send
     const win = {
       isDestroyed: () => false,
-      webContents: { send },
+      webContents: wc,
       once: (_n: string, cb: () => void) => (onClosed = cb)
     }
     attachAgentsPush(win as never, watches)
@@ -894,6 +897,29 @@ describe('agents ops', () => {
     onClosed() // window closes -> all watches stop
     expect(stops).toEqual([1, 2])
     await expect(invoke('agents.unwatch', second)).resolves.toEqual({ stopped: false })
+  })
+
+  it('reload, navigation and renderer crash reap watches', async () => {
+    const { fns, stops } = fakeFns()
+    const watches = new AgentWatches('/tmp/none.sock', fns)
+    const wc = new EventEmitter() as EventEmitter & { send: () => void }
+    wc.send = () => {}
+    attachAgentsPush(
+      { isDestroyed: () => false, webContents: wc, once: () => {} } as never,
+      watches
+    )
+    const d = deps()
+    d.agentWatches = watches
+    const invoke = createDispatch(d)
+    await invoke('agents.watch', { session: 's1' })
+    wc.emit('did-start-navigation', { isMainFrame: false })
+    wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
+    expect(stops).toEqual([])
+    wc.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    expect(stops).toEqual([1])
+    await invoke('agents.watch', { session: 's1' })
+    wc.emit('render-process-gone', {}, { reason: 'crashed' })
+    expect(stops).toEqual([1, 2])
   })
 
   it('agents.events validates the session id', async () => {

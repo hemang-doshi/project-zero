@@ -181,8 +181,12 @@ export function agentCommand(
 }
 
 type StreamHooks = {
-  /** Called per parsed frame of the wanted name; returns false to ignore. */
-  onFrame: (data: unknown) => void
+  /** Called per parsed frame of the wanted name; false means ignored (duplicate). */
+  onFrame: (data: unknown) => boolean
+  /** Called once when the stream is permanently over (never on cancel). */
+  onClosed: (status: number | string) => void
+  /** Identifies the resume point, so repeated parse failures at it can be counted. */
+  resumeKey: () => string
   /** Path for the next connection attempt (lets the caller resume). */
   path: () => string
   eventName: string
@@ -193,11 +197,24 @@ type StreamHooks = {
 // One long-lived SSE subscription: reconnects with exponential backoff
 // (min -> max, reset once a frame arrives) and stops only when cancelled or
 // when the daemon answers 4xx (the resource is gone; retrying cannot help).
+const MAX_FRAME_BYTES = 1024 * 1024
+const MAX_PARSE_FAILURES = 3
+
 function openSse(socketPath: string, hooks: StreamHooks): () => void {
   let stopped = false
   let delay = hooks.minDelayMs
   let timer: ReturnType<typeof setTimeout> | null = null
   let req: http.ClientRequest | null = null
+  let failKey = ''
+  let failCount = 0
+
+  const close = (status: number | string): void => {
+    if (stopped) return
+    stopped = true
+    if (timer) clearTimeout(timer)
+    timer = null
+    hooks.onClosed(status)
+  }
 
   const retry = (): void => {
     if (stopped || timer) return
@@ -210,7 +227,7 @@ function openSse(socketPath: string, hooks: StreamHooks): () => void {
 
   const connect = (): void => {
     if (stopped) return
-    const parser = new SSEParser()
+    const parser = new SSEParser(MAX_FRAME_BYTES)
     let finished = false
     const finish = (again: boolean): void => {
       if (finished) return
@@ -225,13 +242,28 @@ function openSse(socketPath: string, hooks: StreamHooks): () => void {
         if (status !== 200 || !ct.startsWith('text/event-stream')) {
           res.resume()
           // 4xx (except timeouts/throttling) means the target is gone.
-          finish(!(status >= 400 && status < 500 && status !== 408 && status !== 429))
-          if (status >= 400 && status < 500 && status !== 408 && status !== 429) stopped = true
+          const permanent = status >= 400 && status < 500 && status !== 408 && status !== 429
+          finish(!permanent)
+          if (permanent) close(status)
           return
         }
         res.on('data', (chunk: Buffer) => {
+          let events: ReturnType<SSEParser['append']>
           try {
-            for (const ev of parser.append(chunk)) {
+            events = parser.append(chunk)
+          } catch {
+            r.destroy()
+            const key = hooks.resumeKey()
+            failCount = key === failKey ? failCount + 1 : 1
+            failKey = key
+            if (failCount >= MAX_PARSE_FAILURES) {
+              finished = true
+              close('frame-too-large')
+            } else finish(true)
+            return
+          }
+          try {
+            for (const ev of events) {
               if (ev.name !== hooks.eventName) continue
               let parsed: unknown
               try {
@@ -239,10 +271,13 @@ function openSse(socketPath: string, hooks: StreamHooks): () => void {
               } catch {
                 continue
               }
-              delay = hooks.minDelayMs
-              hooks.onFrame(parsed)
+              if (hooks.onFrame(parsed)) {
+                delay = hooks.minDelayMs
+                failCount = 0
+              }
             }
           } catch {
+            // A consumer error leaves the resume point unchanged: reconnect.
             r.destroy()
             finish(true)
           }
@@ -274,7 +309,8 @@ export function streamSession(
   id: string,
   after: number,
   onEvent: (e: AgentEvent) => void,
-  opts: StreamOpts = {}
+  opts: StreamOpts = {},
+  onClosed: (status: number | string) => void = () => {}
 ): () => void {
   let last = after
   return openSse(socketPath, {
@@ -284,17 +320,21 @@ export function streamSession(
     path: () => `/v0.1/agents/sessions/${encodeURIComponent(id)}/stream?after=${last}`,
     onFrame: (data) => {
       const ev = data as AgentEvent
-      if (typeof ev?.seq !== 'number' || ev.seq <= last) return
-      last = ev.seq
+      if (typeof ev?.seq !== 'number' || ev.seq <= last) return false
       onEvent(ev)
-    }
+      last = ev.seq
+      return true
+    },
+    resumeKey: () => String(last),
+    onClosed
   })
 }
 
 export function streamSessionList(
   socketPath: string,
   onRecord: (r: SessionRecord) => void,
-  opts: StreamOpts = {}
+  opts: StreamOpts = {},
+  onClosed: (status: number | string) => void = () => {}
 ): () => void {
   return openSse(socketPath, {
     eventName: 'session',
@@ -302,14 +342,19 @@ export function streamSessionList(
     maxDelayMs: opts.maxDelayMs ?? BACKOFF_MAX_MS,
     path: () => '/v0.1/agents/stream',
     onFrame: (data) => {
-      if (typeof data === 'object' && data !== null) onRecord(data as SessionRecord)
-    }
+      if (typeof data !== 'object' || data === null) return false
+      onRecord(data as SessionRecord)
+      return true
+    },
+    resumeKey: () => '',
+    onClosed
   })
 }
 
 export type AgentPush =
   | { type: 'event'; watch: string; event: AgentEvent }
   | { type: 'session'; watch: string; record: SessionRecord }
+  | { type: 'closed'; watch: string; status: number | string }
 
 export type AgentStreamFns = {
   streamSession: typeof streamSession
@@ -331,14 +376,26 @@ export class AgentWatches {
     if (this.stops.size >= 32) throw new Error('Too many agent watches')
     const watch = randomUUID()
     const push = (m: AgentPush): void => this.sink?.(m)
+    const closed = (status: number | string): void => {
+      this.stops.delete(watch)
+      push({ type: 'closed', watch, status })
+    }
     this.stops.set(
       watch,
       session === undefined
-        ? this.fns.streamSessionList(this.socketPath, (record) =>
-            push({ type: 'session', watch, record })
+        ? this.fns.streamSessionList(
+            this.socketPath,
+            (record) => push({ type: 'session', watch, record }),
+            {},
+            closed
           )
-        : this.fns.streamSession(this.socketPath, session, after, (event) =>
-            push({ type: 'event', watch, event })
+        : this.fns.streamSession(
+            this.socketPath,
+            session,
+            after,
+            (event) => push({ type: 'event', watch, event }),
+            {},
+            closed
           )
     )
     return watch

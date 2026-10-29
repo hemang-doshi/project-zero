@@ -100,6 +100,14 @@ export function attachAgentsPush(
     watches.setSink(null)
     watches.closeAll()
   })
+  // A reload or navigation discards the renderer's watch ids: reap them.
+  win.webContents.on(
+    'did-start-navigation',
+    (details: { isMainFrame?: boolean; isSameDocument?: boolean }) => {
+      if (details.isMainFrame === true && details.isSameDocument !== true) watches.closeAll()
+    }
+  )
+  win.webContents.on('render-process-gone', () => watches.closeAll())
 }
 
 export function attachBridgePush(bridges: BridgeDeps, win: BrowserWindow): () => void {
@@ -476,11 +484,12 @@ export function createDispatch(
         const session = p.session === undefined ? undefined : sessionId(p.session)
         return { watch: watches.watch(session, nonNegInt(p.after) ?? 0) }
       }
-      default: {
-        // agents.unwatch
+      case 'agents.unwatch': {
         if (typeof p.watch !== 'string') throw new Error('Malformed agents payload')
         return { stopped: watches.unwatch(p.watch) }
       }
+      default:
+        throw new Error('Unknown op')
     }
   }
   return async (op: unknown, payload?: unknown): Promise<unknown> => {

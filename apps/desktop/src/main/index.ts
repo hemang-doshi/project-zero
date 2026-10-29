@@ -4,7 +4,13 @@ import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { CockpitModel } from './cockpit-model'
 import { fetchSnapshot, openStream, postCommand } from './socket'
-import { registerIpcHandlers, attachCockpitPush, attachBridgePush, attachAgentsPush, bridgePair } from './ipc'
+import {
+  registerIpcHandlers,
+  attachCockpitPush,
+  attachBridgePush,
+  attachAgentsPush,
+  bridgePair
+} from './ipc'
 import { PrefsStore, startupMigrate } from './prefs'
 import { createWallpaperImageHandler, IMAGE_EXTENSIONS } from './wallpaper-image'
 import { createSkillDiscoverer } from './skills'
