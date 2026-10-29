@@ -639,16 +639,68 @@ func (s *Store) Delete(ctx context.Context, id SessionID) error {
 	delete(s.seqs, id)
 	delete(s.fails, id)
 	s.mu.Unlock()
-	_, err := s.db.ExecContext(ctx, "DELETE FROM agent_sessions WHERE id=?", id)
-	return err
+	if _, err := s.db.ExecContext(ctx, "DELETE FROM agent_sessions WHERE id=?", id); err != nil {
+		return err
+	}
+	_, _ = s.db.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)") // best effort: the delete already committed
+	return nil
 }
 
-// MarkRunningInterrupted marks sessions left running or waiting by a previous daemon as interrupted.
-func (s *Store) MarkRunningInterrupted(ctx context.Context) (int, error) {
-	res, err := s.db.ExecContext(ctx, "UPDATE agent_sessions SET status='interrupted' WHERE status IN('running','waiting')")
+// MarkRunningInterrupted marks sessions left running or waiting by a previous
+// daemon as interrupted and returns their ids.
+func (s *Store) MarkRunningInterrupted(ctx context.Context) ([]SessionID, error) {
+	rows, err := s.db.QueryContext(ctx, "UPDATE agent_sessions SET status='interrupted' WHERE status IN('running','waiting') RETURNING id")
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	n, err := res.RowsAffected()
-	return int(n), err
+	defer rows.Close()
+	var ids []SessionID
+	for rows.Next() {
+		var id SessionID
+		if err = rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// OpenTools returns the tool calls of the session's last turn whose latest
+// status is pending or in_progress (a tool without a status is pending).
+func (s *Store) OpenTools(ctx context.Context, id SessionID) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT kind,data FROM agent_events WHERE session=? AND kind IN('tool','tool_update')
+		AND seq>(SELECT COALESCE(MAX(seq),0) FROM agent_events WHERE session=? AND kind='turn_end') ORDER BY seq`, id, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var order []string
+	status := map[string]string{}
+	for rows.Next() {
+		var kind Kind
+		var data []byte
+		if err = rows.Scan(&kind, &data); err != nil {
+			return nil, err
+		}
+		var d ToolData
+		if json.Unmarshal(data, &d) != nil || d.ToolCallID == "" {
+			continue
+		}
+		if _, seen := status[d.ToolCallID]; !seen {
+			order = append(order, d.ToolCallID)
+			status[d.ToolCallID] = "pending"
+		}
+		if d.Status != "" {
+			status[d.ToolCallID] = d.Status
+		} else if kind == KindTool {
+			status[d.ToolCallID] = "pending"
+		}
+	}
+	var open []string
+	for _, t := range order {
+		if st := status[t]; st == "pending" || st == "in_progress" {
+			open = append(open, t)
+		}
+	}
+	return open, rows.Err()
 }

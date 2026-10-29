@@ -92,11 +92,21 @@ func NewHub(db *sql.DB, lim StoreLimits, cfg Config, rt Runtime, now func() time
 	return h
 }
 
-// Start marks sessions left running as interrupted, then runs the store writer
+// Start marks sessions left running as interrupted (closing their open tools
+// and turn), then runs the store writer
 // and the exit drainer until ctx ends or Close.
 func (h *Hub) Start(ctx context.Context) error {
-	if _, err := h.store.MarkRunningInterrupted(ctx); err != nil {
+	ids, err := h.store.MarkRunningInterrupted(ctx)
+	if err != nil {
 		return err
+	}
+	for _, id := range ids { // close the turn the previous daemon left open
+		tools, _ := h.store.OpenTools(ctx, id)
+		for _, t := range tools {
+			_, _ = h.store.Append(id, KindToolUpdate, ToolData{ToolCallID: t, Status: "cancelled"})
+		}
+		_, _ = h.store.Append(id, KindTurnEnd, TurnEndData{StopReason: "interrupted"})
+		_, _ = h.store.Append(id, KindDivider, DividerData{Text: "Daemon restarted during this turn"})
 	}
 	context.AfterFunc(ctx, h.stop)
 	h.goTrack(func() { h.store.Run(h.ctx) })
@@ -333,7 +343,7 @@ func (h *Hub) Execute(ctx context.Context, principal string, op string, body jso
 	case "agent.session.rename":
 		return h.rename(ctx, body)
 	case "agent.session.delete":
-		return h.deleteSession(ctx, body)
+		return h.deleteSession(ctx, principal, body)
 	case "agent.login":
 		return h.login(ctx, principal, body)
 	case "agent.adapter.retry":
@@ -466,7 +476,7 @@ func (h *Hub) rename(ctx context.Context, body []byte) (any, error) {
 	return empty{}, storeErr(h.updateSession(b.Session, func(r *SessionRecord) { r.Title = b.Title }))
 }
 
-func (h *Hub) deleteSession(ctx context.Context, body []byte) (any, error) {
+func (h *Hub) deleteSession(ctx context.Context, principal string, body []byte) (any, error) {
 	var b struct{ Session SessionID }
 	if err := decodeStrict(body, &b); err != nil {
 		return nil, err
@@ -490,7 +500,11 @@ func (h *Hub) deleteSession(ctx context.Context, body []byte) (any, error) {
 		}
 	}
 	h.mu.Unlock()
-	return empty{}, storeErr(h.store.Delete(ctx, b.Session))
+	if err := h.store.Delete(ctx, b.Session); err != nil {
+		return nil, storeErr(err)
+	}
+	h.audit(principal, "agent.session.delete", b.Session, "DELETE", "")
+	return empty{}, nil
 }
 
 func (h *Hub) configSet(ctx context.Context, body []byte) (any, error) {

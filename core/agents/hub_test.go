@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -508,6 +509,10 @@ func TestRestartMarksRunningInterrupted(t *testing.T) {
 	e.must("agent.prompt", map[string]any{"session": id, "text": "wait"})
 	e.waitStatus(id, "running")
 	e.waitEvent(id, KindUser, nil)
+	e.h.update("fake", "sess-1", KindTool, ToolData{ToolCallID: "t1", Status: "pending"})
+	e.h.update("fake", "sess-1", KindToolUpdate, ToolData{ToolCallID: "t1", Status: "in_progress"})
+	e.h.update("fake", "sess-1", KindTool, ToolData{ToolCallID: "t2", Status: "in_progress"})
+	e.h.update("fake", "sess-1", KindToolUpdate, ToolData{ToolCallID: "t2", Status: "completed"})
 	if err := e.h.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -518,8 +523,16 @@ func TestRestartMarksRunningInterrupted(t *testing.T) {
 	if st := e.status(id); st != "interrupted" {
 		t.Fatalf("status after restart = %s", st)
 	}
-	if evs := e.events(id); len(evs) != 1 || evs[0].Kind != KindUser {
-		t.Fatalf("events = %v", kindsOf(evs))
+	e.waitEvent(id, KindDivider, has("Daemon restarted during this turn"))
+	evs := e.events(id)
+	if got := fmt.Sprint(kindsOf(evs)); got != "[user tool tool_update tool tool_update tool_update turn_end divider]" {
+		t.Fatalf("events = %s", got)
+	}
+	if u := decode[ToolData](t, evs[5]); u.ToolCallID != "t1" || u.Status != "cancelled" {
+		t.Fatalf("tool_update = %+v", u)
+	}
+	if end := decode[TurnEndData](t, evs[6]); end.StopReason != "interrupted" {
+		t.Fatalf("turn_end = %+v", end)
 	}
 }
 
@@ -966,4 +979,22 @@ func TestPromptErrorClearsBinding(t *testing.T) {
 	e.waitStatus(id, "failed")
 	e.must("agent.prompt", map[string]any{"session": id, "text": "again"})
 	e.turns(id, 3)
+}
+
+func TestDeleteSessionAuditedAndCheckpointed(t *testing.T) {
+	e := newHubEnv(t, "echo")
+	id := e.newSession()
+	e.must("agent.prompt", map[string]any{"session": id, "text": "hi"})
+	e.turns(id, 1)
+	e.must("agent.session.delete", map[string]any{"session": id})
+	if !slices.Contains(e.rt.auditLog(), auditRec{"owner", "agent.session.delete", string(id), "DELETE", ""}) {
+		t.Fatalf("audit = %+v", e.rt.auditLog())
+	}
+	var busy, frames, done int
+	if err := e.db.QueryRow("PRAGMA wal_checkpoint(PASSIVE)").Scan(&busy, &frames, &done); err != nil {
+		t.Fatal(err)
+	}
+	if frames != 0 {
+		t.Fatalf("wal frames after delete = %d", frames)
+	}
 }

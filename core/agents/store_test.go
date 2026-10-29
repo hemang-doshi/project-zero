@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -524,9 +525,10 @@ func TestMarkRunningInterrupted(t *testing.T) {
 	for id, st := range map[SessionID]string{"a": "running", "b": "waiting", "c": "idle"} {
 		createSession(t, s, id, st)
 	}
-	n, err := s.MarkRunningInterrupted(ctx)
-	if err != nil || n != 2 {
-		t.Fatalf("n = %d, err = %v", n, err)
+	ids, err := s.MarkRunningInterrupted(ctx)
+	slices.Sort(ids)
+	if err != nil || !slices.Equal(ids, []SessionID{"a", "b"}) {
+		t.Fatalf("ids = %v, err = %v", ids, err)
 	}
 	for id, want := range map[SessionID]string{"a": "interrupted", "b": "interrupted", "c": "idle"} {
 		r, err := s.Session(ctx, id)
