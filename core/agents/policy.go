@@ -3,6 +3,7 @@ package agents
 import (
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"projectzero.local/zero/core/runtime"
@@ -97,6 +98,8 @@ func Decide(grants []runtime.Grant, project string, req PermissionRequest, root 
 	var rels []string
 	if capability != "agent.tool.execute" {
 		rels, _ = relPaths(req.Paths, root)
+	} else if !argsInside(strings.Fields(req.Command)[len(strings.Fields(pattern)):], root) {
+		return Decision{Ask: true}
 	}
 	prefix := project + ":"
 	var allowed *runtime.Grant
@@ -120,15 +123,25 @@ func Decide(grants []runtime.Grant, project string, req PermissionRequest, root 
 		}
 	}
 	if allowed != nil {
-		o := firstOption(req.Options, "allow_once")
-		if o == "" {
-			o = firstOption(req.Options, "allow_always")
-		}
-		if o != "" {
+		// Zero's grants are the authority: never hand the agent allow_always.
+		if o := firstOption(req.Options, "allow_once"); o != "" {
 			return Decision{Option: o, By: "grant", GrantTarget: allowed.Target}
 		}
 	}
 	return Decision{Ask: true}
+}
+
+// argsInside reports whether every token after an execute pattern is a
+// non-flag relative path without "..", "~" or a leading "/" that stays inside
+// root; anything else (flags, absolute or escaping paths) must be asked about.
+func argsInside(args []string, root string) bool {
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") || strings.HasPrefix(a, "/") || strings.Contains(a, "~") ||
+			slices.Contains(strings.Split(a, "/"), "..") || !within(filepath.Join(root, a), filepath.Clean(root)) {
+			return false
+		}
+	}
+	return true
 }
 
 func matches(capability, grantPattern, pattern string, rels []string) bool {

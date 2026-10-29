@@ -169,3 +169,36 @@ func TestDecideProjectPrefixBoundary(t *testing.T) {
 		t.Fatalf("%+v", d)
 	}
 }
+
+func TestDecideExecuteTrailingTokens(t *testing.T) {
+	grant := func(p string) []runtime.Grant {
+		return []runtime.Grant{{Capability: "agent.tool.execute", Target: "zero:" + p, State: "ALWAYS_ALLOWED"}}
+	}
+	req := func(cmd string) PermissionRequest {
+		return PermissionRequest{ToolKind: "execute", Command: cmd, Options: opts}
+	}
+	for cmd, p := range map[string]string{"go test ./...": "go test", "go test": "go test", "go test ./core/agents pkg": "go test"} {
+		if d := Decide(grant(p), "zero", req(cmd), "/p"); d.Ask || d.Option != "a1" {
+			t.Errorf("%q asked: %+v", cmd, d)
+		}
+	}
+	for cmd, p := range map[string]string{
+		"rm foo ../../x":               "rm foo",
+		"git push origin main --force": "git push origin main",
+		"go test -exec x ./...":        "go test",
+		"go test /etc":                 "go test",
+		"go test ~/x":                  "go test",
+		"go test a/../../x":            "go test",
+	} {
+		if d := Decide(grant(p), "zero", req(cmd), "/p"); !d.Ask {
+			t.Errorf("%q matched: %+v", cmd, d)
+		}
+	}
+}
+
+func TestDecideNeverPicksAllowAlways(t *testing.T) {
+	g := []runtime.Grant{{Capability: "agent.tool.execute", Target: "zero:go test", State: "ALWAYS_ALLOWED"}}
+	if d := Decide(g, "zero", execReq([]PermissionOption{{ID: "aa", Kind: "allow_always"}}), "/p"); !d.Ask {
+		t.Fatalf("%+v", d)
+	}
+}
