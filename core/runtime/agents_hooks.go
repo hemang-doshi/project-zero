@@ -85,10 +85,12 @@ func (r *Runtime) PutOwnerGrant(ctx context.Context, capability, target, state, 
 // Idempotent runs run at most once per command id, outside r.mu. The signature
 // matches Execute's. Only successful runs are recorded, in a short transaction
 // after run returns. Two concurrent callers with the same id that both start
-// before the first records may both run; the later record is ignored.
+// before the first records may both run; the later record is ignored. The body
+// is not size-capped here: the caller's transport bounds it (agent prompts
+// exceed Execute's 4 KiB), and only its hash is stored.
 func (r *Runtime) Idempotent(ctx context.Context, principal string, q Request, run func() (Response, error)) (Response, error) {
 	v := Response{Version: "0.1", ID: q.ID, Status: "SUCCEEDED"}
-	if len(q.ID) == 0 || len(q.ID) > 128 || len(q.Body) > 4096 {
+	if len(q.ID) == 0 || len(q.ID) > 128 {
 		return v, fmt.Errorf("VALIDATION: request bounds")
 	}
 	var body map[string]json.RawMessage

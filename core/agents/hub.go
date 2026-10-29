@@ -67,6 +67,7 @@ type Hub struct {
 
 	mu     sync.Mutex
 	closed bool
+	cfgErr string // reported as every adapter's reason; see SetConfigError
 	live   map[SessionID]*live
 	bind   map[string]map[AgentSessionID]SessionID // adapter → agent session → session
 	holds  map[string]*hold
@@ -128,7 +129,30 @@ func (h *Hub) goTrack(f func()) bool {
 	return true
 }
 
-func (h *Hub) Agents() []AdapterState { return h.sup.States() }
+// SetConfigError records that the agent config was rejected and defaults are in
+// use. Agents then reports reason on every adapter, ahead of its own reason.
+func (h *Hub) SetConfigError(reason string) {
+	h.mu.Lock()
+	h.cfgErr = reason
+	h.mu.Unlock()
+}
+
+func (h *Hub) Agents() []AdapterState {
+	out := h.sup.States()
+	h.mu.Lock()
+	reason := h.cfgErr
+	h.mu.Unlock()
+	for i := range out {
+		switch {
+		case reason == "":
+		case out[i].Reason == "":
+			out[i].Reason = reason
+		default:
+			out[i].Reason = reason + "; " + out[i].Reason
+		}
+	}
+	return out
+}
 
 func (h *Hub) Sessions(ctx context.Context, project string, limit int, cursor string) ([]SessionRecord, string, error) {
 	return h.store.ListSessions(ctx, project, limit, cursor)

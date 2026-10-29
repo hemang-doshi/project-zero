@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"projectzero.local/zero/core/agents"
 	"projectzero.local/zero/core/identity"
 	"projectzero.local/zero/core/release"
 	"projectzero.local/zero/core/runtime"
@@ -26,7 +27,7 @@ type pairing struct {
 	Token       string `json:"token"`
 }
 
-func ServeUnix(ctx context.Context, r *runtime.Runtime, path string, ca *identity.Authority) (*http.Server, error) {
+func ServeUnix(ctx context.Context, r *runtime.Runtime, hub *agents.Hub, path string, ca *identity.Authority) (*http.Server, error) {
 	if e := os.MkdirAll(filepath.Dir(path), 0700); e != nil {
 		return nil, e
 	}
@@ -144,6 +145,7 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, path string, ca *identit
 			}
 		}
 	})
+	registerAgents(mux, r, hub, reply, fail)
 	mux.HandleFunc("GET /v0.1/policies/report", func(w http.ResponseWriter, q *http.Request) {
 		v, e := r.DailyReport(q.Context())
 		if e != nil {

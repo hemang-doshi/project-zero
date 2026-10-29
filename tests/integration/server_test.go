@@ -20,7 +20,7 @@ func TestUnixAPIAndRestart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	sock := filepath.Join(dir, "api.sock")
-	srv, e := api.ServeUnix(ctx, r, sock, nil)
+	srv, e := api.ServeUnix(ctx, r, nil, sock, nil)
 	if e != nil {
 		t.Fatal(e)
 	}

@@ -761,3 +761,21 @@ func TestConfigSetUsesInitialOptions(t *testing.T) {
 	e.must("agent.prompt", map[string]any{"session": id, "text": "which"})
 	e.waitEvent(id, KindAgent, has("model:smart"))
 }
+
+func TestConfigErrorReportedAsReason(t *testing.T) {
+	e := newHubEnv(t, "echo")
+	e.h.SetConfigError("agents.json invalid")
+	for _, s := range e.h.Agents() {
+		if s.Reason != "agents.json invalid" || s.Status != StatusStopped {
+			t.Fatalf("%+v", s)
+		}
+	}
+	e.h.sup.mu.Lock()
+	for _, en := range e.h.sup.entries {
+		en.state.Reason = reasonMissing
+	}
+	e.h.sup.mu.Unlock()
+	if s := e.h.Agents()[0]; s.Reason != "agents.json invalid; not installed" {
+		t.Fatalf("%+v", s)
+	}
+}

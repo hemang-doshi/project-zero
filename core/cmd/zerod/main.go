@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"projectzero.local/zero/core/agents"
 	"projectzero.local/zero/core/api"
 	"projectzero.local/zero/core/identity"
 	"projectzero.local/zero/core/processlock"
@@ -68,7 +69,16 @@ func run() error {
 			return e
 		}
 	}
-	srv, e := api.ServeUnix(ctx, r, filepath.Join(*data, "zero.sock"), ca)
+	agentCfg, cfgErr := agentConfig(*data, exec.LookPath)
+	hub := agents.NewHub(r.DB(), agents.DefaultLimits, agentCfg, r, time.Now, nil)
+	if cfgErr != "" {
+		hub.SetConfigError(cfgErr)
+	}
+	if e = hub.Start(ctx); e != nil {
+		return e
+	}
+	defer hub.Close() // deferred after r.Close, so it runs first: adapters stop and events flush before the database closes
+	srv, e := api.ServeUnix(ctx, r, hub, filepath.Join(*data, "zero.sock"), ca)
 	if e != nil {
 		return e
 	}

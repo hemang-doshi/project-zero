@@ -34,7 +34,7 @@ func cockpitServer(t *testing.T) (*runtime.Runtime, *http.Server, string) {
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	socket := filepath.Join(dir, "zero.sock")
-	server, err := ServeUnix(ctx, r, socket, nil)
+	server, err := ServeUnix(ctx, r, nil, socket, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

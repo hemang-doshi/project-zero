@@ -8,8 +8,10 @@ test:
 	GOPROXY=off GOSUMDB=off go test -race ./...
 	python3 -m unittest discover -s tests -p 'test_*.py'
 
-.PHONY: firmware-test generate
+.PHONY: firmware-test generate dev-daemon
 firmware-test:
 	bash tools/test-firmware.sh
 generate:
 	python3 tools/schema-gen.py
+dev-daemon:
+	go run ./core/cmd/zerod --local-only --data "$$HOME/Library/Application Support/ProjectZero/dev-electron"
