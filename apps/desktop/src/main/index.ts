@@ -4,13 +4,7 @@ import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
 import { CockpitModel } from './cockpit-model'
 import { fetchSnapshot, openStream, postCommand } from './socket'
-import {
-  registerIpcHandlers,
-  attachCockpitPush,
-  attachBridgePush,
-  attachAgentsPush,
-  bridgePair
-} from './ipc'
+import { registerIpcHandlers, attachCockpitPush, attachAgentsPush } from './ipc'
 import { PrefsStore, startupMigrate } from './prefs'
 import { buildAppMenuTemplate, type MenuCommand } from './app-menu'
 import { mainWindowOptions } from './window-options'
@@ -62,7 +56,6 @@ function createWindow(model: CockpitModel, store: PrefsStore): void {
 
   // One app-lifetime model: windows attach pushes, the tray subscribes.
   attachCockpitPush(model, mainWindow)
-  attachBridgePush(bridgePair(), mainWindow)
   attachAgentsPush(mainWindow)
 
   mainWindow.on('ready-to-show', () => {

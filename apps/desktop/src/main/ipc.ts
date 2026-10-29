@@ -1,34 +1,20 @@
 import { ipcMain, type BrowserWindow } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { isAbsolute, join } from 'node:path'
 import {
   validateOp,
   type ArtworkPayload,
   type CommandPayload,
-  type ConversationNewPayload,
   type DevicesListPayload,
   type DevicesListResult,
   type ProjectPayload,
-  type ProviderPermissionPayload,
   type ProjectListItem,
-  type PromptSubmitPayload,
-  type PromptDecidePayload,
   type SkillsDiscoverPayload,
   type SkillsDiscoverResult,
-  type TelemetrySample,
-  type ThreadGetPayload
+  type TelemetrySample
 } from '../shared/ipc'
 import { applyPrefsPatch, type Prefs } from './prefs'
-import { createBridgePair, type BridgeDeps, type HarnessId, type RpcEvent } from './bridges'
-import {
-  defaultOpenCodeDbPath,
-  readOpenCodeSession,
-  readOpenCodeSessionStore
-} from './opencode-sessions'
 import { artworkDataUrl } from './artwork-image'
 import { searchSkillsCatalog, type CatalogSkill } from './skills-catalog'
-import { PromptGateway, type PromptRequest } from './prompt-gateway'
-import { dispatchProviderPrompt } from './provider-dispatch'
 import type { CockpitModel, ModelUpdate } from './cockpit-model'
 import {
   AgentWatches,
@@ -54,22 +40,7 @@ export type SocketDeps = {
   listDevices: (refreshBt: boolean) => Promise<DevicesListResult>
   discoverSkills: (refresh: boolean) => Promise<SkillsDiscoverResult>
   searchSkills?: (query: string) => Promise<CatalogSkill[]>
-  providerDispatch?: (request: PromptRequest) => Promise<{ turnId: string }>
-  openCodeDbPath?: string
   agentWatches?: AgentWatches
-}
-
-const prefsDir = join(process.env.HOME ?? '', 'Library', 'Application Support', 'ProjectZero')
-
-let bridgesSingleton: BridgeDeps | null = null
-
-function getBridges(): BridgeDeps {
-  if (!bridgesSingleton) bridgesSingleton = createBridgePair({ prefsDir })
-  return bridgesSingleton
-}
-
-export function bridgePair(): BridgeDeps {
-  return getBridges()
 }
 
 let activeWatches: AgentWatches | null = null
@@ -110,18 +81,6 @@ export function attachAgentsPush(
   win.webContents.on('render-process-gone', () => watches.closeAll())
 }
 
-export function attachBridgePush(bridges: BridgeDeps, win: BrowserWindow): () => void {
-  const push = (harness: HarnessId) => (ev: RpcEvent) => {
-    if (!win.isDestroyed()) win.webContents.send('zero:bridge', { harness, event: ev })
-  }
-  const unCodex = bridges.codex.onEvent(push('codex'))
-  const unOcp = bridges.ocp.onEvent(push('opencode'))
-  return () => {
-    unCodex()
-    unOcp()
-  }
-}
-
 function projectPath(id: string): string {
   return `/v0.1/projects/${encodeURIComponent(id)}`
 }
@@ -157,247 +116,9 @@ function buildCommand(
   return { id: randomUUID(), op, body: body ?? {} }
 }
 
-function listOf(result: unknown): unknown[] {
-  if (Array.isArray(result)) return result
-  const data =
-    typeof result === 'object' && result !== null
-      ? (result as Record<string, unknown>)['data']
-      : undefined
-  return Array.isArray(data) ? data : []
-}
-
-function boundCodexThread(value: unknown): unknown {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null
-  const thread = value as Record<string, unknown>
-  if (!Array.isArray(thread['turns'])) return thread
-  const turns: unknown[] = []
-  let itemBudget = 400
-  let turnBudget = 400
-  for (let index = thread['turns'].length - 1; index >= 0 && turnBudget > 0; index -= 1) {
-    const rawTurn = thread['turns'][index]
-    if (typeof rawTurn !== 'object' || rawTurn === null || Array.isArray(rawTurn)) continue
-    const turn = rawTurn as Record<string, unknown>
-    const rawItems = Array.isArray(turn['items']) ? turn['items'] : []
-    if (rawItems.length > 0 && itemBudget === 0) break
-    const items = rawItems.slice(Math.max(0, rawItems.length - itemBudget))
-    itemBudget -= items.length
-    turnBudget -= 1
-    turns.unshift({ ...turn, items })
-  }
-  return { ...thread, turns }
-}
-
-function promptRequest(
-  value: unknown,
-  decision = false
-): PromptRequest & Partial<PromptDecidePayload> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value))
-    throw new Error('Malformed prompt')
-  const row = value as Record<string, unknown>
-  const required = decision
-    ? ['provider', 'model', 'threadId', 'text', 'holdId', 'action']
-    : ['provider', 'model', 'threadId', 'text']
-  if (
-    Object.keys(row).length !== required.length ||
-    required.some((key) => !Object.hasOwn(row, key))
-  )
-    throw new Error('Malformed prompt')
-  if (
-    (row.provider !== 'codex' && row.provider !== 'opencode') ||
-    typeof row.model !== 'string' ||
-    row.model.length < 1 ||
-    row.model.length > 120 ||
-    typeof row.threadId !== 'string' ||
-    row.threadId.length < 1 ||
-    row.threadId.length > 120 ||
-    typeof row.text !== 'string' ||
-    !row.text.trim() ||
-    Buffer.byteLength(row.text, 'utf8') > 32_000 ||
-    (decision &&
-      (typeof row.holdId !== 'string' ||
-        !/^[0-9a-f-]{36}$/i.test(row.holdId) ||
-        (row.action !== 'cancel' && row.action !== 'send-once')))
-  )
-    throw new Error('Malformed prompt')
-  return row as PromptSubmitPayload & Partial<PromptDecidePayload>
-}
-
 export function createDispatch(
-  deps: SocketDeps,
-  getBridgePair: () => BridgeDeps = getBridges
+  deps: SocketDeps
 ): (op: unknown, payload?: unknown) => Promise<unknown> {
-  const gateway = new PromptGateway(
-    deps.providerDispatch ??
-      ((request) =>
-        dispatchProviderPrompt(request, {
-          codex: getBridgePair().codex,
-          opencode: getBridgePair().ocp,
-          openCodeSession: (id) => {
-            const store = readOpenCodeSessionStore(deps.openCodeDbPath ?? defaultOpenCodeDbPath())
-            const session = store.groups
-              .flatMap((group) => group.sessions)
-              .find((row) => row.id === id)
-            return session ? { id: session.id, directory: session.directory } : null
-          }
-        }))
-  )
-  const bridgeState = async (harness: 'codex' | 'ocp'): Promise<unknown> => {
-    const bridge = getBridgePair()[harness]
-    return { state: bridge.state, lastDiagnostic: bridge.lastDiagnostic }
-  }
-  const discover = async (harness: 'codex' | 'ocp'): Promise<unknown> => {
-    if (harness === 'codex') {
-      const bridge = getBridgePair().codex
-      if (bridge.state !== 'live') throw new Error('not connected')
-      const models = await bridge.send('model/list', { limit: 100 })
-      const threads = await bridge.send('thread/list', { limit: 100 })
-      return { harness: 'codex', models: listOf(models), threads: listOf(threads) }
-    }
-    // OpenCode sessions come from the on-disk session store, not the ACP wire
-    // (which advertises no read-only list method): a local read-only scan, so
-    // no bridge connection is required and nothing is ever sent or spawned.
-    const store = readOpenCodeSessionStore(deps.openCodeDbPath ?? defaultOpenCodeDbPath())
-    return {
-      harness: 'opencode',
-      models: [],
-      threads: [],
-      folders: store.groups,
-      note: store.note
-    }
-  }
-  const threads = async (): Promise<unknown> => {
-    const bridge = getBridgePair().codex
-    if (bridge.state !== 'live') throw new Error('not connected')
-    const result = await bridge.send('thread/list', { limit: 100 })
-    return { harness: 'codex', threads: listOf(result) }
-  }
-  const threadGet = async (payload: unknown): Promise<unknown> => {
-    const { threadId } = (payload ?? {}) as Partial<ThreadGetPayload>
-    if (typeof threadId !== 'string' || threadId === '') {
-      throw new Error('Malformed thread payload')
-    }
-    const bridge = getBridgePair().codex
-    if (bridge.state !== 'live') throw new Error('not connected')
-    const result = await bridge.send('thread/read', { threadId, includeTurns: true })
-    const root =
-      typeof result === 'object' && result !== null ? (result as Record<string, unknown>) : {}
-    return { harness: 'codex', thread: boundCodexThread(root['thread']) }
-  }
-  const prepareOpenCode = async (payload: unknown): Promise<unknown> => {
-    const { threadId } = (payload ?? {}) as Partial<ThreadGetPayload>
-    if (typeof threadId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(threadId))
-      throw new Error('Malformed OpenCode session id')
-    const bridge = getBridgePair().ocp
-    if (bridge.state !== 'live') throw new Error('not connected')
-    const store = readOpenCodeSessionStore(deps.openCodeDbPath ?? defaultOpenCodeDbPath())
-    const session = store.groups
-      .flatMap((group) => group.sessions)
-      .find((row) => row.id === threadId)
-    if (!session) throw new Error('OpenCode session not found')
-    const result = await bridge.send('session/load', {
-      sessionId: threadId,
-      cwd: session.directory,
-      mcpServers: []
-    })
-    const root =
-      typeof result === 'object' && result !== null ? (result as Record<string, unknown>) : {}
-    const configs = Array.isArray(root['configOptions']) ? root['configOptions'] : []
-    const model = configs.find(
-      (value) =>
-        typeof value === 'object' &&
-        value !== null &&
-        (value as Record<string, unknown>)['id'] === 'model'
-    ) as Record<string, unknown> | undefined
-    const options = Array.isArray(model?.['options']) ? model.options : []
-    const models = options.flatMap((value) => {
-      if (typeof value !== 'object' || value === null) return []
-      const row = value as Record<string, unknown>
-      if (typeof row['value'] !== 'string' || row['value'] === '') return []
-      return [
-        { id: row['value'], name: typeof row['name'] === 'string' ? row['name'] : row['value'] }
-      ]
-    })
-    return {
-      sessionId: threadId,
-      cwd: session.directory,
-      currentModel: typeof model?.['currentValue'] === 'string' ? model.currentValue : null,
-      models
-    }
-  }
-  const newConversation = async (payload: unknown): Promise<unknown> => {
-    if (typeof payload !== 'object' || payload === null || Array.isArray(payload))
-      throw new Error('Malformed conversation request')
-    const { provider, cwd, model } = payload as Partial<ConversationNewPayload>
-    if (
-      (provider !== 'codex' && provider !== 'opencode') ||
-      typeof cwd !== 'string' ||
-      !isAbsolute(cwd) ||
-      typeof model !== 'string' ||
-      model === '' ||
-      model.length > 120
-    )
-      throw new Error('Malformed conversation request')
-    const bridge = provider === 'codex' ? getBridgePair().codex : getBridgePair().ocp
-    if (bridge.state !== 'live') throw new Error('not connected')
-    if (provider === 'codex') {
-      const result = await bridge.send('thread/start', {
-        cwd,
-        model,
-        approvalPolicy: 'on-request',
-        sandbox: { type: 'workspaceWrite' }
-      })
-      const root =
-        typeof result === 'object' && result !== null ? (result as Record<string, unknown>) : {}
-      const thread =
-        typeof root['thread'] === 'object' && root['thread'] !== null
-          ? (root['thread'] as Record<string, unknown>)
-          : {}
-      if (typeof thread['id'] !== 'string' || thread['id'] === '')
-        throw new Error('Malformed thread creation')
-      return { provider, threadId: thread['id'] }
-    }
-    const result = await bridge.send('session/new', { cwd, mcpServers: [] })
-    const root =
-      typeof result === 'object' && result !== null ? (result as Record<string, unknown>) : {}
-    if (typeof root['sessionId'] !== 'string' || root['sessionId'] === '')
-      throw new Error('Malformed session creation')
-    return { provider, threadId: root['sessionId'] }
-  }
-  const decideProviderPermission = (payload: unknown): { accepted: true } => {
-    if (typeof payload !== 'object' || payload === null || Array.isArray(payload))
-      throw new Error('Malformed permission decision')
-    const row = payload as Record<string, unknown>
-    const { provider, requestId, action, optionId } = row as Partial<ProviderPermissionPayload>
-    const expectedKeys =
-      action === 'allow-once' && provider === 'opencode'
-        ? ['provider', 'requestId', 'action', 'optionId']
-        : ['provider', 'requestId', 'action']
-    if (
-      Object.keys(row).length !== expectedKeys.length ||
-      expectedKeys.some((key) => !Object.hasOwn(row, key)) ||
-      (provider !== 'codex' && provider !== 'opencode') ||
-      (typeof requestId !== 'string' && typeof requestId !== 'number') ||
-      requestId === '' ||
-      (action !== 'allow-once' && action !== 'reject') ||
-      (provider === 'opencode' &&
-        action === 'allow-once' &&
-        (typeof optionId !== 'string' || optionId === ''))
-    )
-      throw new Error('Malformed permission decision')
-    const bridge = provider === 'codex' ? getBridgePair().codex : getBridgePair().ocp
-    if (bridge.state !== 'live') throw new Error('not connected')
-    if (provider === 'opencode') {
-      bridge.respond(
-        requestId,
-        action === 'allow-once'
-          ? { outcome: { outcome: 'selected', optionId } }
-          : { outcome: { outcome: 'cancelled' } }
-      )
-    } else {
-      bridge.respond(requestId, { decision: action === 'allow-once' ? 'accept' : 'decline' })
-    }
-    return { accepted: true }
-  }
   // The daemon caches artwork by content digest (entities kind='artwork'); the
   // cockpit display projection deliberately omits the blob, so this op reads
   // the evidence route and converts RGB565 to a PNG data URL. Any daemon error
@@ -511,57 +232,6 @@ export function createDispatch(
       }
       case 'wallpaper.pick':
         return deps.pickImage()
-      case 'codex.connect':
-        return getBridgePair().codex.connect()
-      case 'codex.disconnect':
-        return getBridgePair().codex.disconnect()
-      case 'codex.send':
-        throw new Error('send blocked until runtime path ships')
-      case 'codex.state':
-        return bridgeState('codex')
-      case 'codex.discover':
-        return discover('codex')
-      case 'codex.threads':
-        return threads()
-      case 'codex.thread.get':
-        return threadGet(payload)
-      case 'ocp.connect':
-        return getBridgePair().ocp.connect()
-      case 'ocp.disconnect':
-        return getBridgePair().ocp.disconnect()
-      case 'ocp.send':
-        throw new Error('send blocked until runtime path ships')
-      case 'prompt.submit':
-        return gateway.submit(promptRequest(payload))
-      case 'prompt.decide': {
-        const request = promptRequest(payload, true)
-        return gateway.decide(request.holdId!, request.action!, request)
-      }
-      case 'conversation.new':
-        return newConversation(payload)
-      case 'provider.permission.decide':
-        return decideProviderPermission(payload)
-      case 'ocp.state':
-        return bridgeState('ocp')
-      case 'ocp.discover':
-        return discover('ocp')
-      case 'ocp.thread.get': {
-        const { threadId } = (payload ?? {}) as Partial<ThreadGetPayload>
-        if (typeof threadId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(threadId))
-          throw new Error('Malformed OpenCode session id')
-        const store = readOpenCodeSessionStore(deps.openCodeDbPath ?? defaultOpenCodeDbPath())
-        if (
-          !store.groups.some((group) => group.sessions.some((session) => session.id === threadId))
-        )
-          throw new Error('OpenCode session not found')
-        const session = readOpenCodeSession(
-          deps.openCodeDbPath ?? defaultOpenCodeDbPath(),
-          threadId
-        )
-        return { harness: 'opencode', session }
-      }
-      case 'ocp.thread.prepare':
-        return prepareOpenCode(payload)
       case 'snapshot.fetch':
         return deps.fetchSnapshot(deps.socketPath)
       case 'command.send': {

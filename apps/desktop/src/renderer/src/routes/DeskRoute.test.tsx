@@ -12,29 +12,39 @@ const fixture = (): unknown => fixtureJson as unknown
 let root: Root | null = null
 let host: HTMLElement | null = null
 
-type BridgeSubscriber = (u: unknown) => void
+type PushSubscriber = (u: unknown) => void
 
 const fakeZero = (
   invokeImpl: (op: string, payload?: unknown) => Promise<unknown>
 ): {
   invoke: ReturnType<typeof vi.fn>
-  bridgeSubscribers: BridgeSubscriber[]
+  agentSubscribers: PushSubscriber[]
 } => {
   const invoke = vi.fn(invokeImpl)
-  const bridgeSubscribers: BridgeSubscriber[] = []
+  const agentSubscribers: PushSubscriber[] = []
   ;(window as unknown as { zero: unknown }).zero = {
     invoke,
-    subscribe: vi.fn((_channel: string, cb: BridgeSubscriber) => {
-      bridgeSubscribers.push(cb)
+    subscribe: vi.fn((channel: string, cb: PushSubscriber) => {
+      if (channel === 'agents') agentSubscribers.push(cb)
       return () => {}
     })
   }
-  return { invoke, bridgeSubscribers }
+  return { invoke, agentSubscribers }
 }
 
-const push = (subs: BridgeSubscriber[], payload: unknown): void => {
+const push = (subs: PushSubscriber[], payload: unknown): void => {
   for (const cb of subs) cb(payload)
 }
+
+const sessionRow = (id: string, status: string, title: string): Record<string, unknown> => ({
+  id,
+  adapter: 'claude',
+  title,
+  status,
+  project: 'p1',
+  cwd: '/repo',
+  updated: '2026-10-29T10:00:00Z'
+})
 
 const flush = async (): Promise<void> => {
   await act(async () => {})
@@ -167,64 +177,50 @@ describe('DeskRoute display status card', () => {
 })
 
 describe('DeskRoute agent runs card', () => {
-  it('renders an active codex run pushed through the bridge event channel', async () => {
-    const zero = fakeZero((op) => {
-      if (op === 'codex.state') return Promise.resolve({ state: 'live', lastDiagnostic: null })
-      if (op === 'ocp.state')
-        return Promise.resolve({ state: 'disconnected', lastDiagnostic: null })
+  const daemon =
+    (sessions: unknown[]) =>
+    (op: string): Promise<unknown> => {
+      if (op === 'agents.sessions') return Promise.resolve({ sessions, cursor: '' })
+      if (op === 'agents.watch') return Promise.resolve({ watch: 'w1' })
+      if (op === 'agents.unwatch') return Promise.resolve({ stopped: true })
       return Promise.resolve({ dataUrl: null })
-    })
-    useCockpit.setState({ state: 'live', snapshot: fixture(), refreshAt: Date.now() })
-    const el = await mount()
-    expect(el.textContent ?? '').toContain('NO ACTIVE AGENT RUNS')
-    push(zero.bridgeSubscribers, {
-      harness: 'codex',
-      event: { method: 'turn/started', params: { threadId: 't1' } }
-    })
-    await flush()
-    expect(el.textContent ?? '').toContain('CODEX')
-    expect(el.textContent ?? '').toContain('t1')
-    expect(el.textContent ?? '').toContain('ACTIVE')
-  })
+    }
 
-  it('drops the run once the turn completes', async () => {
-    const zero = fakeZero((op) => {
-      if (op === 'codex.state') return Promise.resolve({ state: 'live', lastDiagnostic: null })
-      if (op === 'ocp.state')
-        return Promise.resolve({ state: 'disconnected', lastDiagnostic: null })
-      return Promise.resolve({ dataUrl: null })
-    })
+  it('lists running sessions from the daemon and updates from the session stream', async () => {
+    const zero = fakeZero(
+      daemon([sessionRow('s1', 'running', 'Fix tests'), sessionRow('s2', 'idle', 'Old')])
+    )
     useCockpit.setState({ state: 'live', snapshot: fixture(), refreshAt: Date.now() })
     const el = await mount()
-    push(zero.bridgeSubscribers, {
-      harness: 'codex',
-      event: { method: 'turn/started', params: { threadId: 't1' } }
-    })
     await flush()
-    expect(el.textContent ?? '').toContain('t1')
-    push(zero.bridgeSubscribers, {
-      harness: 'codex',
-      event: { method: 'turn/completed', params: { threadId: 't1' } }
+    expect(el.textContent ?? '').toContain('CLAUDE')
+    expect(el.textContent ?? '').toContain('Fix tests')
+    expect(el.textContent ?? '').toContain('RUNNING')
+    expect(el.textContent ?? '').not.toContain('Old')
+    push(zero.agentSubscribers, {
+      type: 'session',
+      watch: 'w1',
+      record: sessionRow('s1', 'idle', 'Fix tests')
     })
     await flush()
     expect(el.textContent ?? '').toContain('NO ACTIVE AGENT RUNS')
-    expect(el.textContent ?? '').not.toContain('t1')
   })
 
-  it('never renders retained bridge evidence while the bridge is disconnected', async () => {
-    const zero = fakeZero((op) => {
-      if (op === 'codex.state')
-        return Promise.resolve({ state: 'disconnected', lastDiagnostic: null })
-      if (op === 'ocp.state')
-        return Promise.resolve({ state: 'disconnected', lastDiagnostic: null })
+  it('shows waiting sessions as WAITING', async () => {
+    fakeZero(daemon([sessionRow('s1', 'waiting', 'Needs you')]))
+    useCockpit.setState({ state: 'live', snapshot: fixture(), refreshAt: Date.now() })
+    const el = await mount()
+    await flush()
+    expect(el.textContent ?? '').toContain('WAITING')
+  })
+
+  it('renders no runs, without throwing, when the daemon is unreachable', async () => {
+    fakeZero((op) => {
+      if (op.startsWith('agents.')) return Promise.reject(new Error('ECONNREFUSED'))
       return Promise.resolve({ dataUrl: null })
     })
     useCockpit.setState({ state: 'live', snapshot: fixture(), refreshAt: Date.now() })
     const el = await mount()
-    push(zero.bridgeSubscribers, {
-      harness: 'codex',
-      event: { method: 'turn/started', params: { threadId: 't1' } }
-    })
     await flush()
     expect(el.textContent ?? '').toContain('NO ACTIVE AGENT RUNS')
   })

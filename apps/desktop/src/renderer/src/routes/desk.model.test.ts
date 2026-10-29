@@ -1,18 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import {
-  agentRuns,
-  bassPolyline,
-  initBass,
-  pushBass,
-  TRACE_WINDOW,
-  type BridgeStatePair
-} from './desk.model'
-import type { BridgeEvent } from './runtime.types'
+import { agentRuns, bassPolyline, initBass, pushBass, TRACE_WINDOW } from './desk.model'
+import type { SessionRecord } from '../../../shared/agent-events'
 
-const ev = (harness: 'codex' | 'opencode', method: string, params?: unknown): BridgeEvent => ({
-  harness,
-  method,
-  params
+const session = (id: string, status: string, title = `Thread ${id}`): SessionRecord => ({
+  id,
+  adapter: 'claude',
+  agentSessionId: '',
+  project: 'p1',
+  cwd: '/repo',
+  title,
+  model: '',
+  mode: '',
+  status,
+  bytes: 0,
+  created: '2026-10-29T10:00:00Z',
+  updated: '2026-10-29T10:00:00Z'
 })
 
 describe('pushBass', () => {
@@ -99,81 +101,27 @@ describe('bassPolyline', () => {
 })
 
 describe('agentRuns', () => {
-  const LIVE: BridgeStatePair = { codex: 'live', opencode: 'live' }
-
-  it('shows an active run while the live bridge streamed a turn start', () => {
-    const runs = agentRuns([ev('codex', 'turn/started', { threadId: 't1' })], LIVE)
-    expect(runs).toEqual([{ id: 'codex:t1', harness: 'codex', label: 't1', state: 'ACTIVE' }])
-  })
-
-  it('drops the run after the matching turn completes', () => {
-    const runs = agentRuns(
-      [
-        ev('codex', 'turn/started', { threadId: 't1' }),
-        ev('codex', 'item/started', { threadId: 't1' }),
-        ev('codex', 'turn/completed', { threadId: 't1' })
-      ],
-      LIVE
-    )
-    expect(runs).toEqual([])
-  })
-
-  it('keeps the run active across interleaved items and closes per thread', () => {
-    const runs = agentRuns(
-      [
-        ev('codex', 'turn/started', { threadId: 'a' }),
-        ev('codex', 'turn/completed', { threadId: 'a' }),
-        ev('codex', 'turn/started', { threadId: 'b' })
-      ],
-      LIVE
-    )
-    expect(runs).toEqual([{ id: 'codex:b', harness: 'codex', label: 'b', state: 'ACTIVE' }])
-  })
-
-  it('shows opencode session activity as an active run', () => {
-    const runs = agentRuns([ev('opencode', 'session/update', { sessionId: 's1' })], LIVE)
-    expect(runs).toEqual([{ id: 'opencode:s1', harness: 'opencode', label: 's1', state: 'ACTIVE' }])
-  })
-
-  it('uses the default key when the event carries no session identity', () => {
-    const runs = agentRuns([ev('codex', 'turn/started', {})], LIVE)
+  it('lists running and waiting sessions only, labelled by title', () => {
+    const runs = agentRuns([
+      session('a', 'running', 'Fix tests'),
+      session('b', 'idle'),
+      session('c', 'waiting'),
+      session('d', 'failed'),
+      session('e', 'interrupted')
+    ])
     expect(runs).toEqual([
-      { id: 'codex:default', harness: 'codex', label: 'default', state: 'ACTIVE' }
+      { id: 'a', agent: 'claude', label: 'Fix tests', state: 'RUNNING' },
+      { id: 'c', agent: 'claude', label: 'Thread c', state: 'WAITING' }
     ])
   })
 
-  it('never renders retained evidence as an active run', () => {
-    const offline: BridgeStatePair = { codex: 'disconnected', opencode: 'disconnected' }
-    expect(
-      agentRuns(
-        [
-          ev('codex', 'turn/started', { threadId: 't1' }),
-          ev('opencode', 'session/update', { sessionId: 's1' })
-        ],
-        offline
-      )
-    ).toEqual([])
-    expect(
-      agentRuns([ev('codex', 'turn/started', { threadId: 't1' })], {
-        codex: 'unknown',
-        opencode: 'unknown'
-      })
-    ).toEqual([])
+  it('names an untitled session and bounds the list to eight', () => {
+    expect(agentRuns([session('a', 'running', '')])[0].label).toBe('New thread')
+    const many = Array.from({ length: 12 }, (_, i) => session(`s${i}`, 'running'))
+    expect(agentRuns(many)).toHaveLength(8)
   })
 
-  it('keeps an unknown harness event out of the runs list', () => {
-    const runs = agentRuns([ev('codex', 'session/started', { threadId: 't9' })], LIVE)
-    expect(runs).toEqual([])
-  })
-
-  it('caps the bounded display at 8 runs', () => {
-    const events: BridgeEvent[] = []
-    for (let i = 0; i < 12; i++) {
-      events.push(ev('codex', 'turn/started', { threadId: `t${i}` }))
-    }
-    const runs = agentRuns(events, LIVE)
-    expect(runs).toHaveLength(8)
-    expect(runs[0].label).toBe('t4')
-    expect(runs[7].label).toBe('t11')
+  it('shows nothing when no session is active', () => {
+    expect(agentRuns([])).toEqual([])
   })
 })

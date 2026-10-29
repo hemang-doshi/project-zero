@@ -173,7 +173,6 @@ describe('airlock stats', () => {
     const stats = airlockStats(snapshotWith(approval({})))
     expect(stats.pending).toBe(4)
     expect(stats.runtime).toBe(1)
-    expect(stats.codex).toBe(0)
     expect(stats.audited).toBe('1+')
   })
 
@@ -181,7 +180,6 @@ describe('airlock stats', () => {
     expect(airlockStats(null)).toEqual({
       pending: 0,
       runtime: 0,
-      codex: 0,
       audited: '0'
     })
   })

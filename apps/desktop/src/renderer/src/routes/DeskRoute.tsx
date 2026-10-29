@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useState } from 'react'
 import { elapsed } from '../../../shared/format'
 import { ZERO_TYPE } from '../../../shared/tokens'
 import { useCockpit } from '../store/cockpit'
@@ -9,8 +9,7 @@ import {
   initBass,
   pushBass,
   type AgentRun,
-  type BassTrace,
-  type BridgeStatePair
+  type BassTrace
 } from './desk.model'
 import type { RuntimeConnState } from '../../../shared/protocol'
 import {
@@ -29,7 +28,8 @@ import {
   type SpotifyMedia,
   type Tone
 } from './runtime.types'
-import type { BridgeEvent, Harness } from './runtime.types'
+import type { SessionRecord } from '../../../shared/agent-events'
+import { createDaemonApi } from '../zerobot/daemon'
 
 const routeStyle: React.CSSProperties = {
   height: '100%',
@@ -309,68 +309,41 @@ function playChip(
   return { label, tone: 'neutral' }
 }
 
-const asBridgeState = (v: unknown): BridgeStatePair[Harness] => {
-  const state = typeof v === 'object' && v !== null ? (v as Record<string, unknown>)['state'] : null
-  if (state === 'live' || state === 'connecting') return state
-  return 'disconnected'
-}
-
-const MAX_BRIDGE_EVENTS = 64
-
 function AgentRunsCard(): React.JSX.Element {
   const [runs, setRuns] = useState<AgentRun[]>([])
-  const eventsRef = useRef<BridgeEvent[]>([])
-  const statesRef = useRef<BridgeStatePair>({ codex: 'unknown', opencode: 'unknown' })
   useEffect(() => {
     if (typeof window === 'undefined' || !window.zero) return
+    const api = createDaemonApi()
+    const byId = new Map<string, SessionRecord>()
     let alive = true
+    let stop: (() => void) | null = null
     const compute = (): void => {
-      if (alive) setRuns(agentRuns(eventsRef.current, statesRef.current))
+      if (alive) setRuns(agentRuns([...byId.values()]))
     }
-    const refreshStates = (): void => {
-      const apply =
-        (harness: Harness): ((v: unknown) => void) =>
-        (v) => {
-          statesRef.current = { ...statesRef.current, [harness]: asBridgeState(v) }
+    api
+      .sessions({ limit: 50 })
+      .then(({ sessions }) => {
+        sessions.forEach((s) => byId.set(s.id, s))
+        compute()
+        return api.watchList((r) => {
+          byId.set(r.id, r)
           compute()
-        }
-      window.zero
-        .invoke('codex.state')
-        .then(apply('codex'))
-        .catch(() => {
-          statesRef.current = { ...statesRef.current, codex: 'disconnected' }
-          compute()
-        })
-      window.zero
-        .invoke('ocp.state')
-        .then(apply('opencode'))
-        .catch(() => {
-          statesRef.current = { ...statesRef.current, opencode: 'disconnected' }
-          compute()
-        })
-    }
-    const unsubscribe = window.zero.subscribe('bridge', (u) => {
-      const push = u as { harness?: unknown; event?: { method?: unknown; params?: unknown } }
-      const harness = push.harness === 'codex' || push.harness === 'opencode' ? push.harness : null
-      const method = typeof push.event?.method === 'string' ? push.event.method : null
-      if (harness === null || method === null) return
-      eventsRef.current = [
-        ...eventsRef.current.slice(-(MAX_BRIDGE_EVENTS - 1)),
-        { harness, method, params: push.event?.params }
-      ]
-      refreshStates()
-      compute()
-    })
-    refreshStates()
+        }, compute)
+      })
+      .then((s) => {
+        if (alive) stop = s
+        else s()
+      })
+      .catch(() => compute()) // daemon unreachable: honestly no runs
     return () => {
       alive = false
-      unsubscribe()
+      stop?.()
     }
   }, [])
   return (
     <div style={cardStyle}>
       <div style={headerRow}>
-        <span style={datumLabel}>AGENT RUNS · HARNESS BRIDGES</span>
+        <span style={datumLabel}>AGENT RUNS</span>
         <span style={datumLabel}>{runs.length > 0 ? `${runs.length} ACTIVE` : 'IDLE'}</span>
       </div>
       {runs.length === 0 ? (
@@ -379,17 +352,14 @@ function AgentRunsCard(): React.JSX.Element {
         runs.map((run) => (
           <div key={run.id} style={runRow}>
             <span style={{ ...mediaTitleStyle, fontFamily: ZERO_TYPE.mono, fontSize: 11 }}>
-              {run.harness === 'codex' ? 'CODEX' : 'OPENCODE'}
+              {run.agent.toUpperCase()}
             </span>
             <span style={{ ...nodeDetailStyle, flex: 1 }}>{run.label}</span>
-            <Chip label={run.state} tone="healthy" />
+            <Chip label={run.state} tone={run.state === 'WAITING' ? 'attention' : 'healthy'} />
           </div>
         ))
       )}
-      <span style={noticeStyle}>
-        Runs derive from streamed bridge events while the harness bridge is live; retained evidence
-        never renders as an active run.
-      </span>
+      <span style={noticeStyle}>Runs come from the daemon&apos;s agent sessions.</span>
     </div>
   )
 }
@@ -495,7 +465,9 @@ export const DeskRoute = memo(function DeskRoute(): React.JSX.Element {
         </div>
         {nodes.length === 0 ? (
           <>
-            <span style={noticeStyle}>No display node registered. This is a software preview, not a connected device.</span>
+            <span style={noticeStyle}>
+              No display node registered. This is a software preview, not a connected device.
+            </span>
             <div
               role="img"
               aria-label="Virtual desk display preview"
@@ -515,12 +487,24 @@ export const DeskRoute = memo(function DeskRoute(): React.JSX.Element {
               }}
             >
               <span style={{ fontSize: 10, color: '#f7df94' }}>PREVIEW · NO HARDWARE</span>
-              <span style={{ fontSize: 17, fontWeight: 700, overflowWrap: 'anywhere' }}>{project || 'No active project'}</span>
-              <span style={{ fontSize: 13 }}>{sessionState ?? 'UNAVAILABLE'} · {elapsedMs === null ? '—' : elapsed(elapsedMs)}</span>
-              <span style={{ borderTop: '1px solid #45505a', paddingTop: 8, fontSize: 10 }}>SPOTIFY</span>
-              <span style={{ fontSize: 12, overflowWrap: 'anywhere' }}>{spotify?.track || 'No media'}</span>
-              <span style={{ fontSize: 10, color: '#b7c3cc', overflowWrap: 'anywhere' }}>{spotify?.artist || 'Not connected'}</span>
-              <span style={{ marginTop: 'auto', fontSize: 9, color: '#8b9aa6' }}>ZERO · OFFLINE DISPLAY</span>
+              <span style={{ fontSize: 17, fontWeight: 700, overflowWrap: 'anywhere' }}>
+                {project || 'No active project'}
+              </span>
+              <span style={{ fontSize: 13 }}>
+                {sessionState ?? 'UNAVAILABLE'} · {elapsedMs === null ? '—' : elapsed(elapsedMs)}
+              </span>
+              <span style={{ borderTop: '1px solid #45505a', paddingTop: 8, fontSize: 10 }}>
+                SPOTIFY
+              </span>
+              <span style={{ fontSize: 12, overflowWrap: 'anywhere' }}>
+                {spotify?.track || 'No media'}
+              </span>
+              <span style={{ fontSize: 10, color: '#b7c3cc', overflowWrap: 'anywhere' }}>
+                {spotify?.artist || 'Not connected'}
+              </span>
+              <span style={{ marginTop: 'auto', fontSize: 9, color: '#8b9aa6' }}>
+                ZERO · OFFLINE DISPLAY
+              </span>
             </div>
           </>
         ) : (

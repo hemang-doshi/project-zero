@@ -8,7 +8,7 @@ const zero = {
   invoke: (op: string, payload?: unknown): Promise<unknown> =>
     ipcRenderer.invoke('zero:invoke', op, payload),
   subscribe: (
-    channel: 'cockpit' | 'bridge' | 'agents' | 'menu',
+    channel: 'cockpit' | 'agents' | 'menu',
     cb: (u: unknown) => void
   ): (() => void) => {
     const h = (_: unknown, u: unknown): void => cb(u)

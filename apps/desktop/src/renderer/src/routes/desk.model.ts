@@ -1,4 +1,4 @@
-import type { BridgeEvent, Harness } from './runtime.types'
+import type { SessionRecord } from '../../../shared/agent-events'
 
 // --- Bass waveform (desk display trace, Task 26) -----------------------------
 //
@@ -59,67 +59,28 @@ export function bassPolyline(points: number[], width: number, height: number): s
     .join(' ')
 }
 
-// --- Active agent runs (harness bridges, Task 26) -----------------------------
+// --- Active agent runs --------------------------------------------------------
 //
-// Current active agent runs derive ONLY from the desktop harness bridges:
-// a run is active while the owning bridge is live and its newest lifecycle
-// marker is a start (codex turn/started; opencode session/update — ACP
-// streams no turn-completion notification in this build, so an opencode run
-// stays active until the bridge leaves live). Retained event memory while a
-// bridge is disconnected is never rendered as a live run.
-
-export type BridgeStatePair = Record<Harness, 'unknown' | 'disconnected' | 'connecting' | 'live'>
+// Active runs are the daemon's agent sessions that are working or waiting for
+// the owner. The daemon is the single source; nothing is inferred from events.
 
 export type AgentRun = {
   id: string
-  harness: Harness
+  agent: string
   label: string
-  state: 'ACTIVE'
-}
-
-const RUN_MARKER: Record<Harness, { start: string; end: string | null }> = {
-  codex: { start: 'turn/started', end: 'turn/completed' },
-  opencode: { start: 'session/update', end: null }
+  state: 'RUNNING' | 'WAITING'
 }
 
 const MAX_RUNS = 8
 
-const runKey = (params: unknown): string => {
-  if (typeof params === 'object' && params !== null) {
-    const p = params as Record<string, unknown>
-    for (const key of ['threadId', 'sessionId', 'sessionID']) {
-      if (typeof p[key] === 'string' && (p[key] as string) !== '') return p[key] as string
-    }
-  }
-  return 'default'
-}
-
-export function agentRuns(events: BridgeEvent[], states: BridgeStatePair): AgentRun[] {
-  const order: Array<{ harness: Harness; key: string }> = []
-  const open = new Set<string>()
-  for (const event of events) {
-    const marker = RUN_MARKER[event.harness]
-    if (marker === undefined) continue
-    const key = runKey(event.params)
-    const id = `${event.harness}:${key}`
-    if (event.method === marker.start) {
-      if (!open.has(id)) {
-        open.add(id)
-        order.push({ harness: event.harness, key })
-      }
-    } else if (marker.end !== null && event.method === marker.end) {
-      open.delete(id)
-      const at = order.findIndex((r) => `${r.harness}:${r.key}` === id)
-      if (at >= 0) order.splice(at, 1)
-    }
-  }
-  const bounded = order.slice(-MAX_RUNS)
-  return bounded
-    .filter((run) => states[run.harness] === 'live')
-    .map(({ harness, key }) => ({
-      id: `${harness}:${key}`,
-      harness,
-      label: key,
-      state: 'ACTIVE' as const
+export function agentRuns(sessions: SessionRecord[]): AgentRun[] {
+  return sessions
+    .filter((s) => s.status === 'running' || s.status === 'waiting')
+    .slice(0, MAX_RUNS)
+    .map((s) => ({
+      id: s.id,
+      agent: s.adapter,
+      label: s.title || 'New thread',
+      state: s.status === 'waiting' ? ('WAITING' as const) : ('RUNNING' as const)
     }))
 }

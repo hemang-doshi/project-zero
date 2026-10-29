@@ -381,10 +381,9 @@ export function AirlockSlate({
       <div style={cardStyle}>
         <span style={datumLabel}>OUTBOUND PROMPT HOLDS</span>
         <span style={noticeStyle}>
-          Codex prompt screening runs in the Zero Bot composer for an open, registered-project
-          thread. Sensitive prompts pause there for Cancel or Send once; this page does not retain
-          prompt text or display another window&apos;s ephemeral hold. OpenCode sending remains
-          unavailable until an active ACP session is verified.
+          The daemon screens every Zero Bot prompt before an agent receives it. Sensitive prompts
+          pause in the conversation for Cancel or Send once; this page does not retain prompt text
+          or display a hold.
         </span>
       </div>
       <span style={microStyle}>APPROVALS · LOCAL RUNTIME</span>
@@ -396,10 +395,6 @@ export function AirlockSlate({
         <div style={statCell}>
           <span style={statValue}>{stats.runtime}</span>
           <span style={statLabel}>PROJECT ZERO</span>
-        </div>
-        <div style={statCell}>
-          <span style={statValue}>{stats.codex}</span>
-          <span style={statLabel}>CODEX</span>
         </div>
         <div style={statCell}>
           <span style={statValue}>{stats.audited}</span>
@@ -467,7 +462,7 @@ export function AirlockSlate({
       </div>
       <span style={noticeStyle}>
         Runtime approvals resolve through the daemon&apos;s exact-ID approve/deny commands; one
-        decision per click, never batched. Codex app-server approvals ride the Zero Bot lane.
+        decision per click, never batched.
       </span>
     </div>
   )

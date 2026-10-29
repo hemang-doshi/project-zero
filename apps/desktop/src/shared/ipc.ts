@@ -7,24 +7,6 @@ export const OPS = {
   'projects.list': true,
   'skills.discover': true,
   'skills.search': true,
-  'prompt.submit': true,
-  'prompt.decide': true,
-  'conversation.new': true,
-  'provider.permission.decide': true,
-  'codex.connect': true,
-  'codex.disconnect': true,
-  'codex.send': true,
-  'codex.state': true,
-  'codex.discover': true,
-  'codex.threads': true,
-  'codex.thread.get': true,
-  'ocp.connect': true,
-  'ocp.disconnect': true,
-  'ocp.send': true,
-  'ocp.state': true,
-  'ocp.discover': true,
-  'ocp.thread.get': true,
-  'ocp.thread.prepare': true,
   'wallpaper.pick': true,
   'telemetry.sample': true,
   'artwork.fetch': true,
@@ -62,31 +44,7 @@ export type CommandPayload = { op: string; body?: Record<string, unknown> }
 export type ProjectPayload = { id: string }
 export type ProjectListItem = { id: string; name: string; path: string }
 export type ArtworkPayload = { id: string }
-export type CodexSendPayload = { method: string; params?: unknown }
-export type ThreadGetPayload = { threadId: string }
 export type SkillsDiscoverPayload = { refresh?: boolean }
-export type PromptSubmitPayload = {
-  provider: 'codex' | 'opencode'
-  model: string
-  threadId: string
-  text: string
-}
-export type PromptDecidePayload = PromptSubmitPayload & {
-  holdId: string
-  action: 'cancel' | 'send-once'
-}
-export type ConversationNewPayload = {
-  provider: 'codex' | 'opencode'
-  cwd: string
-  model: string
-}
-export type ProviderPermissionPayload = {
-  provider: 'codex' | 'opencode'
-  requestId: string | number
-  action: 'allow-once' | 'reject'
-  optionId?: string
-}
-
 // Wire result of the skills.discover op, produced by the main-process skill
 // discoverer (Task 37D) over lane B's pure discovery layer. Shapes mirror
 // renderer skillPlugins' PluginGroup/SkillSummary structurally; the route
