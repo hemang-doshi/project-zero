@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -79,7 +80,7 @@ func startAdapter(t *testing.T, script string, r *recorder) (*ACPAdapter, Capabi
 
 func promptOnce(t *testing.T, a *ACPAdapter, ctx context.Context) StopReason {
 	t.Helper()
-	sid, err := a.NewSession(ctx, t.TempDir())
+	sid, _, err := a.NewSession(ctx, t.TempDir())
 	if err != nil {
 		t.Fatalf("new session: %v", err)
 	}
@@ -196,7 +197,7 @@ func TestAdapterAuthRequired(t *testing.T) {
 	if len(caps.AuthMethods) != 1 || caps.AuthMethods[0] != "claude-ai-login" {
 		t.Fatalf("auth methods = %v", caps.AuthMethods)
 	}
-	_, err := a.NewSession(ctx, t.TempDir())
+	_, _, err := a.NewSession(ctx, t.TempDir())
 	if !errors.Is(err, ErrAuthRequired) {
 		t.Fatalf("err = %v", err)
 	}
@@ -297,7 +298,7 @@ func TestAdapterCloseBoundedWhenAgentStalls(t *testing.T) {
 func TestAdapterExitKillsProcessGroup(t *testing.T) {
 	r := &recorder{}
 	a, _, ctx := startAdapter(t, "spawn_child", r)
-	sid, err := a.NewSession(ctx, t.TempDir())
+	sid, _, err := a.NewSession(ctx, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,5 +329,18 @@ func TestAdapterExitKillsProcessGroup(t *testing.T) {
 	if !gone(child, 2*time.Second) {
 		_ = syscall.Kill(child, syscall.SIGKILL)
 		t.Fatal("grandchild outlived the agent")
+	}
+}
+
+func TestAdapterNewSessionReturnsConfigOptions(t *testing.T) {
+	a, _, ctx := startAdapter(t, "models", &recorder{})
+	_, opts, err := a.NewSession(ctx, t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ConfigOption{{ID: "model", Name: "Model", Category: "model", CurrentValue: "fast",
+		Values: []ConfigValue{{Value: "fast", Name: "Fast"}, {Value: "smart", Name: "Smart"}}}}
+	if !reflect.DeepEqual(opts, want) {
+		t.Fatalf("options = %+v", opts)
 	}
 }

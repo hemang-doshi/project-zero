@@ -154,18 +154,16 @@ func (h *Hub) permissionAnswer(ctx context.Context, principal string, body []byt
 	if kind == "" {
 		return nil, errors.New("VALIDATION: unknown option")
 	}
+	var capability, target, state string
 	if b.Remember == "project" {
 		project, root := h.projectRoot(ctx, b.Session)
-		capability, pattern, ok := Pattern(p.req, root)
+		c, pattern, ok := Pattern(p.req, root)
 		if root == "" || !ok {
 			return nil, errors.New("VALIDATION: request is not grantable")
 		}
-		state := "DENIED"
+		capability, target, state = c, project+":"+pattern, "DENIED"
 		if strings.HasPrefix(kind, "allow") {
 			state = "ALWAYS_ALLOWED"
-		}
-		if err := h.rt.PutOwnerGrant(ctx, capability, project+":"+pattern, state, b.Request); err != nil {
-			return nil, err
 		}
 	}
 	h.mu.Lock()
@@ -177,6 +175,15 @@ func (h *Hub) permissionAnswer(ctx context.Context, principal string, body []byt
 	if !claimed {
 		return nil, unknown
 	}
+	var grantErr error
+	if target != "" {
+		// The request is claimed, so it is answered either way; a failed grant
+		// write applies the choice once and reports the failure.
+		grantErr = specErr(h.rt.PutOwnerGrant(ctx, capability, target, state, b.Request), "CONFLICT: grant store unavailable")
+	}
 	h.resolve(l, p, b.Option, "user", principal)
+	if grantErr != nil {
+		return nil, grantErr
+	}
 	return empty{}, nil
 }

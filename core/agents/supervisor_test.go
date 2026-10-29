@@ -155,7 +155,7 @@ func TestSupervisorRunningCrashEmitsExitAndRestarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sid, err := a.NewSession(context.Background(), t.TempDir())
+	sid, _, err := a.NewSession(context.Background(), t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestSupervisorGetRacingExitLeavesNoOrphan(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		sid, err := a.NewSession(context.Background(), t.TempDir())
+		sid, _, err := a.NewSession(context.Background(), t.TempDir())
 		if err != nil {
 			t.Fatal(err)
 		}

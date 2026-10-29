@@ -241,7 +241,7 @@ func (h *Hub) session(ctx context.Context, id SessionID) (*live, SessionRecord, 
 		return nil, r, errors.New("VALIDATION: unknown session")
 	}
 	if err != nil {
-		return nil, r, err
+		return nil, r, storeErr(err)
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -304,9 +304,8 @@ func (h *Hub) newSession(ctx context.Context, body []byte) (any, error) {
 	if err := decodeStrict(body, &b); err != nil {
 		return nil, err
 	}
-	route := h.routes["code"]
 	if b.Adapter == "" {
-		b.Adapter = route.Adapter
+		b.Adapter = h.routes["code"].Adapter
 	}
 	known := false
 	for _, s := range h.sup.States() {
@@ -320,11 +319,8 @@ func (h *Hub) newSession(ctx context.Context, body []byte) (any, error) {
 		return nil, err
 	}
 	r := SessionRecord{ID: newSessionID(h.now()), Adapter: b.Adapter, Project: project, Cwd: cwd, Status: "idle"}
-	if b.Adapter == route.Adapter {
-		r.Model = route.Model
-	}
 	if err := h.store.CreateSession(ctx, r); err != nil {
-		return nil, err
+		return nil, storeErr(err)
 	}
 	if r, err = h.store.Session(ctx, r.ID); err == nil {
 		h.publish(r)
@@ -341,7 +337,7 @@ func (h *Hub) resolveCwd(ctx context.Context, project, cwd string) (string, stri
 	if project != "" {
 		p, err := h.rt.ProjectByID(ctx, project)
 		if err != nil {
-			return "", "", err
+			return "", "", specErr(err, "CONFLICT: project registry unavailable")
 		}
 		candidates = []runtime.Project{p}
 		if cwd == "" {
@@ -353,7 +349,7 @@ func (h *Hub) resolveCwd(ctx context.Context, project, cwd string) (string, stri
 		}
 		all, err := h.rt.Projects(ctx)
 		if err != nil {
-			return "", "", err
+			return "", "", specErr(err, "CONFLICT: project registry unavailable")
 		}
 		candidates = all
 	}
@@ -422,7 +418,7 @@ func (h *Hub) rename(ctx context.Context, body []byte) (any, error) {
 	if _, _, err := h.session(ctx, b.Session); err != nil {
 		return nil, err
 	}
-	return empty{}, h.updateSession(b.Session, func(r *SessionRecord) { r.Title = b.Title })
+	return empty{}, storeErr(h.updateSession(b.Session, func(r *SessionRecord) { r.Title = b.Title }))
 }
 
 func (h *Hub) deleteSession(ctx context.Context, body []byte) (any, error) {
@@ -449,7 +445,7 @@ func (h *Hub) deleteSession(ctx context.Context, body []byte) (any, error) {
 		}
 	}
 	h.mu.Unlock()
-	return empty{}, h.store.Delete(ctx, b.Session)
+	return empty{}, storeErr(h.store.Delete(ctx, b.Session))
 }
 
 func (h *Hub) configSet(ctx context.Context, body []byte) (any, error) {
@@ -477,10 +473,10 @@ func (h *Hub) configSet(ctx context.Context, body []byte) (any, error) {
 	}
 	ad, err := h.sup.Get(ctx, l.adapter)
 	if err != nil {
-		return nil, err
+		return nil, h.getErr(l.adapter, err)
 	}
 	if err := ad.SetConfigOption(ctx, agent, b.Option, b.Value); err != nil {
-		return nil, h.agentErr(l.adapter, err)
+		return nil, h.agentErr(l.adapter, err, "config change failed")
 	}
 	return empty{}, nil
 }
@@ -492,7 +488,7 @@ func (h *Hub) login(ctx context.Context, principal string, body []byte) (any, er
 	}
 	ad, err := h.sup.Get(ctx, b.Adapter)
 	if err != nil {
-		return nil, err
+		return nil, h.getErr(b.Adapter, err)
 	}
 	var methods []string
 	for _, s := range h.sup.States() {
@@ -513,7 +509,7 @@ func (h *Hub) login(ctx context.Context, principal string, body []byte) (any, er
 	}
 	_ = h.rt.RecordAudit(context.Background(), principal, "agent.login", b.Adapter, decision, "")
 	if err != nil {
-		return nil, err
+		return nil, h.agentErr(b.Adapter, err, "login failed")
 	}
 	h.sup.MarkReady(b.Adapter)
 	status := StatusStopped
@@ -527,11 +523,51 @@ func (h *Hub) login(ctx context.Context, principal string, body []byte) (any, er
 	}{status}, nil
 }
 
-// agentErr maps ErrAuthRequired to the login error and marks the adapter.
-func (h *Hub) agentErr(adapter string, err error) error {
+// agentErr maps an adapter error to a fixed message: agent-supplied text
+// never reaches the caller. ErrAuthRequired also marks the adapter.
+func (h *Hub) agentErr(adapter string, err error, reason string) error {
 	if errors.Is(err, ErrAuthRequired) {
 		h.sup.MarkAuthRequired(adapter)
 		return fmt.Errorf("AUTHORIZATION: adapter %s requires login", adapter)
 	}
-	return err
+	return unavailable(adapter, reason)
 }
+
+// getErr maps a Supervisor.Get failure, using only the supervisor's own reasons.
+func (h *Hub) getErr(adapter string, err error) error {
+	if strings.HasPrefix(err.Error(), "VALIDATION:") {
+		return err // unknown adapter
+	}
+	reason := "start failed"
+	for _, s := range h.sup.States() {
+		switch {
+		case s.Name != adapter:
+		case s.Status == StatusFailed && s.Reason != "":
+			reason = s.Reason
+		case s.Status == StatusStarting:
+			reason = "restarting"
+		case s.Status == StatusStopped && h.ctx.Err() != nil:
+			reason = "shutting down"
+		}
+	}
+	return unavailable(adapter, reason)
+}
+
+func unavailable(adapter, reason string) error {
+	return fmt.Errorf("VALIDATION: adapter %s unavailable: %s", adapter, reason)
+}
+
+// specErr keeps errors that already carry a spec prefix and replaces the rest.
+func specErr(err error, fallback string) error {
+	if err == nil {
+		return nil
+	}
+	for _, p := range []string{"VALIDATION:", "AUTHORIZATION:", "CONFLICT:"} {
+		if strings.HasPrefix(err.Error(), p) {
+			return err
+		}
+	}
+	return errors.New(fallback)
+}
+
+func storeErr(err error) error { return specErr(err, "CONFLICT: session store unavailable") }

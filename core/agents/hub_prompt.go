@@ -130,15 +130,16 @@ func (h *Hub) prompt(ctx context.Context, principal string, body []byte) (any, e
 		h.holds[id] = &hold{session: b.Session, digest: digest(b.Text, b.Attachments), expires: now.Add(holdTTL)}
 		h.mu.Unlock()
 		if _, err := h.store.Append(b.Session, KindHold, HoldData{Hold: id, Categories: cats}); err != nil {
-			return nil, err
+			return nil, storeErr(err)
 		}
 		h.audit(principal, "agent.prompt", b.Session, "HOLD", id)
 		return promptResult{State: "held", Hold: id, Categories: cats}, nil
 	}
-	if err := h.dispatch(ctx, principal, l, rec, b, nil); err != nil {
+	state, err := h.dispatch(ctx, principal, l, rec, b, nil)
+	if err != nil {
 		return nil, err
 	}
-	return promptResult{State: "dispatched"}, nil
+	return promptResult{State: state}, nil
 }
 
 func (h *Hub) holdAnswer(ctx context.Context, principal string, body []byte) (any, error) {
@@ -182,7 +183,7 @@ func (h *Hub) holdAnswer(ctx context.Context, principal string, body []byte) (an
 		return nil, err
 	}
 	p := promptBody{Session: b.Session, Text: b.Text, Attachments: b.Attachments}
-	err = h.dispatch(ctx, principal, l, rec, p, func() error {
+	state, err := h.dispatch(ctx, principal, l, rec, p, func() error {
 		h.mu.Lock()
 		ok := h.holds[b.Hold] == hd
 		delete(h.holds, b.Hold)
@@ -196,7 +197,7 @@ func (h *Hub) holdAnswer(ctx context.Context, principal string, body []byte) (an
 	if err != nil {
 		return nil, err
 	}
-	return promptResult{State: "dispatched"}, nil
+	return promptResult{State: state}, nil
 }
 
 func (h *Hub) answerHold(principal string, id SessionID, hold, decision string) {
@@ -206,38 +207,37 @@ func (h *Hub) answerHold(principal string, id SessionID, hold, decision string) 
 
 // dispatch reserves the session, binds an agent session, records the user
 // event and starts the turn. before runs after binding, ahead of the user event.
-func (h *Hub) dispatch(ctx context.Context, principal string, l *live, rec SessionRecord, b promptBody, before func() error) error {
+// A cancel that arrives before the prompt is sent ends the turn undispatched;
+// the returned state is then "cancelled".
+func (h *Hub) dispatch(ctx context.Context, principal string, l *live, rec SessionRecord, b promptBody, before func() error) (string, error) {
 	h.mu.Lock()
 	if l.status == "running" || l.status == "waiting" {
 		h.mu.Unlock()
-		return errors.New("CONFLICT: prompt already running")
+		return "", errors.New("CONFLICT: prompt already running")
 	}
 	prev := l.status
-	l.status, l.cancel, l.ad = "running", false, nil
+	l.status, l.cancel, l.ad, l.start = "running", false, nil, h.now()
 	l.turn++
 	turn, done := l.turn, make(chan struct{})
 	l.done = done
 	clear(l.tools)
 	h.mu.Unlock()
-	fail := func(err error) error {
+	fail := func(err error) (string, error) {
 		h.mu.Lock()
 		if l.turn == turn {
 			l.status = prev
 		}
 		h.mu.Unlock()
 		close(done)
-		return err
+		return "", err
 	}
 	ad, err := h.sup.Get(ctx, l.adapter)
 	if err != nil {
-		if strings.HasPrefix(err.Error(), "VALIDATION:") {
-			return fail(err)
-		}
-		return fail(fmt.Errorf("VALIDATION: adapter %s unavailable: %s", l.adapter, strings.TrimPrefix(err.Error(), "CONFLICT: ")))
+		return fail(h.getErr(l.adapter, err))
 	}
-	aid, err := h.bindAgent(ctx, l, rec, ad)
+	aid, model, err := h.bindAgent(ctx, l, rec, ad)
 	if err != nil {
-		return fail(h.agentErr(l.adapter, err))
+		return fail(err)
 	}
 	if before != nil {
 		if err := before(); err != nil {
@@ -246,27 +246,38 @@ func (h *Hub) dispatch(ctx context.Context, principal string, l *live, rec Sessi
 	}
 	blocks, atts := b.blocks()
 	if _, err := h.store.Append(l.id, KindUser, UserData{Text: b.Text, Attachments: atts}); err != nil {
-		return fail(err)
+		return fail(storeErr(err))
 	}
+	// Publishing ad under mu pairs with cancelTurn: either it sees ad and
+	// cancels the agent, or this sees the flag and never sends the prompt.
 	h.mu.Lock()
-	l.ad, l.start = ad, h.now()
+	cancelled := l.cancel
+	if !cancelled {
+		l.ad = ad
+	}
 	h.mu.Unlock()
+	if cancelled {
+		h.audit(principal, "agent.prompt", l.id, fmt.Sprintf("CANCELLED:%d", len(b.Text)), rec.Adapter+"/"+model)
+		h.endTurn(l, turn, "cancelled", "idle")
+		close(done)
+		return "cancelled", nil
+	}
 	h.persist(l.id)
-	h.audit(principal, "agent.prompt", l.id, fmt.Sprintf("DISPATCH:%d", len(b.Text)), rec.Adapter+"/"+rec.Model)
+	h.audit(principal, "agent.prompt", l.id, fmt.Sprintf("DISPATCH:%d", len(b.Text)), rec.Adapter+"/"+model)
 	if !h.goTrack(func() { defer close(done); h.runTurn(l, turn, ad, aid, blocks) }) {
 		return fail(errors.New("CONFLICT: hub closed"))
 	}
-	return nil
+	return "dispatched", nil
 }
 
-// bindAgent returns the session's agent session, loading the stored one when
-// the adapter supports it, or creating a fresh one.
-func (h *Hub) bindAgent(ctx context.Context, l *live, rec SessionRecord, ad Adapter) (AgentSessionID, error) {
+// bindAgent returns the session's agent session and applied model, loading the
+// stored session when the adapter supports it, or creating a fresh one.
+func (h *Hub) bindAgent(ctx context.Context, l *live, rec SessionRecord, ad Adapter) (AgentSessionID, string, error) {
 	h.mu.Lock()
 	aid := l.agent
 	h.mu.Unlock()
 	if aid != "" {
-		return aid, nil
+		return aid, rec.Model, nil
 	}
 	var caps Capabilities
 	for _, s := range h.sup.States() {
@@ -274,32 +285,77 @@ func (h *Hub) bindAgent(ctx context.Context, l *live, rec SessionRecord, ad Adap
 			caps = s.Capabilities
 		}
 	}
+	var opts []ConfigOption
+	loaded := false
 	if rec.AgentSessionID != "" && caps.LoadSession {
 		h.setBinding(l, rec.AgentSessionID, true)
-		err := ad.LoadSession(ctx, rec.AgentSessionID, rec.Cwd)
+		o, err := ad.LoadSession(ctx, rec.AgentSessionID, rec.Cwd)
 		h.mu.Lock()
 		l.loading = false
 		h.mu.Unlock()
-		if err == nil {
-			return rec.AgentSessionID, nil
-		}
-		h.setBinding(l, "", false)
 		if errors.Is(err, ErrAuthRequired) {
-			return "", err
+			h.setBinding(l, "", false)
+			return "", "", h.agentErr(l.adapter, err, "")
+		}
+		if err == nil {
+			aid, opts, loaded = rec.AgentSessionID, o, true
+		} else {
+			h.setBinding(l, "", false)
 		}
 	}
-	aid, err := ad.NewSession(ctx, rec.Cwd)
+	if !loaded {
+		id, o, err := ad.NewSession(ctx, rec.Cwd)
+		if err != nil {
+			return "", "", h.agentErr(l.adapter, err, "session setup failed")
+		}
+		aid, opts = id, o
+		h.setBinding(l, aid, false)
+	}
+	model, err := h.applyModel(ctx, l.adapter, ad, aid, opts)
 	if err != nil {
-		return "", err
+		h.setBinding(l, "", false)
+		return "", "", err
 	}
-	h.setBinding(l, aid, false)
-	if err := h.updateSession(l.id, func(r *SessionRecord) { r.AgentSessionID = aid }); err != nil {
-		return "", err
+	h.mu.Lock()
+	l.options = opts
+	h.mu.Unlock()
+	if err := h.updateSession(l.id, func(r *SessionRecord) { r.AgentSessionID, r.Model = aid, model }); err != nil {
+		h.setBinding(l, "", false)
+		return "", "", storeErr(err)
 	}
-	if rec.AgentSessionID != "" {
+	if !loaded && rec.AgentSessionID != "" {
 		_, _ = h.store.Append(l.id, KindDivider, DividerData{Text: "Agent context restarted"})
 	}
-	return aid, nil
+	if len(opts) > 0 {
+		_, _ = h.store.Append(l.id, KindConfig, ConfigData{Options: opts})
+	}
+	return aid, model, nil
+}
+
+// applyModel selects the code route's model when the adapter advertises it as
+// a value of a model-category option, updating opts; otherwise the agent's
+// default stays and the applied model is "".
+func (h *Hub) applyModel(ctx context.Context, adapter string, ad Adapter, aid AgentSessionID, opts []ConfigOption) (string, error) {
+	route := h.routes["code"]
+	if route.Adapter != adapter || route.Model == "" {
+		return "", nil
+	}
+	for i, o := range opts {
+		if o.Category != "model" {
+			continue
+		}
+		for _, v := range o.Values {
+			if v.Value != route.Model {
+				continue
+			}
+			if err := ad.SetConfigOption(ctx, aid, o.ID, v.Value); err != nil {
+				return "", h.agentErr(adapter, err, "model selection failed")
+			}
+			opts[i].CurrentValue = v.Value
+			return v.Value, nil
+		}
+	}
+	return "", nil
 }
 
 // setBinding binds l to aid ("" unbinds).
@@ -385,10 +441,12 @@ func (h *Hub) finish(l *live, turn uint64, status string) (tools []string, perms
 	return tools, perms, h.now().Sub(l.start), true
 }
 
-// endTurn writes turn_end; a cancelled turn also marks open tool calls cancelled.
+// endTurn writes turn_end; after a cancel request it first marks open tool
+// calls cancelled, whatever the stop reason.
 func (h *Hub) endTurn(l *live, turn uint64, reason, status string) {
 	h.mu.Lock()
 	tools, perms, dur, ok := h.finish(l, turn, status)
+	cancelled := l.cancel
 	h.mu.Unlock()
 	if !ok {
 		return
@@ -396,7 +454,7 @@ func (h *Hub) endTurn(l *live, turn uint64, reason, status string) {
 	for _, p := range perms {
 		h.resolve(l, p, "", "agent", "zerod")
 	}
-	if reason == "cancelled" {
+	if cancelled {
 		for _, id := range tools {
 			_, _ = h.store.Append(l.id, KindToolUpdate, ToolData{ToolCallID: id, Status: "cancelled"})
 		}

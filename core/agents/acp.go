@@ -162,27 +162,28 @@ func (a *ACPAdapter) fail(op string, err error) error {
 	return fmt.Errorf("agent %s %s: %w", a.name, op, err)
 }
 
-func (a *ACPAdapter) NewSession(ctx context.Context, cwd string) (AgentSessionID, error) {
+func (a *ACPAdapter) NewSession(ctx context.Context, cwd string) (AgentSessionID, []ConfigOption, error) {
 	conn, err := a.connection()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	resp, err := conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: []acp.McpServer{}})
 	if err != nil {
-		return "", a.fail("session/new", err)
+		return "", nil, a.fail("session/new", err)
 	}
-	return AgentSessionID(resp.SessionId), nil
+	return AgentSessionID(resp.SessionId), configOptions(resp.ConfigOptions), nil
 }
 
-func (a *ACPAdapter) LoadSession(ctx context.Context, id AgentSessionID, cwd string) error {
+func (a *ACPAdapter) LoadSession(ctx context.Context, id AgentSessionID, cwd string) ([]ConfigOption, error) {
 	conn, err := a.connection()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if _, err := conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: acp.SessionId(id), Cwd: cwd, McpServers: []acp.McpServer{}}); err != nil {
-		return a.fail("session/load", err)
+	resp, err := conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: acp.SessionId(id), Cwd: cwd, McpServers: []acp.McpServer{}})
+	if err != nil {
+		return nil, a.fail("session/load", err)
 	}
-	return nil
+	return configOptions(resp.ConfigOptions), nil
 }
 
 func (a *ACPAdapter) Prompt(ctx context.Context, id AgentSessionID, blocks []Block) (StopReason, error) {

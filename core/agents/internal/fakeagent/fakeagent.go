@@ -20,6 +20,9 @@ import (
 // slowCancelDelay is how long slow_cancel ignores the first session/cancel.
 const slowCancelDelay = 12 * time.Second
 
+// slowNewDelay is how long slow_new takes to answer session/new.
+const slowNewDelay = 500 * time.Millisecond
+
 // messageID is the shared (UUID-format) id of every message the fake streams.
 const messageID = "00000000-0000-4000-8000-000000000001"
 
@@ -30,7 +33,8 @@ type agent struct {
 	mu      sync.Mutex
 	caps    acp.ClientCapabilities
 	cancels int
-	release chan struct{} // slow_cancel: closed when the prompt may finish
+	release chan struct{} // slow_cancel, slow_end: closed when the prompt may finish
+	model   string        // models, slow_new: current "model" config value
 	stalled chan struct{} // stall: closed after initialize; input is never read again
 }
 
@@ -93,7 +97,7 @@ func Serve(script string, in io.Reader, out io.Writer) error {
 			return err
 		}
 	}
-	a := &agent{script: script, release: make(chan struct{}), stalled: make(chan struct{})}
+	a := &agent{script: script, release: make(chan struct{}), stalled: make(chan struct{}), model: "fast"}
 	if script == "stall" {
 		in = stallReader{in, a.stalled}
 	}
@@ -125,10 +129,34 @@ func (a *agent) Authenticate(context.Context, acp.AuthenticateRequest) (acp.Auth
 }
 
 func (a *agent) NewSession(context.Context, acp.NewSessionRequest) (acp.NewSessionResponse, error) {
-	if a.script == "auth" {
+	switch a.script {
+	case "auth":
 		return acp.NewSessionResponse{}, acp.NewAuthRequired(nil)
+	case "slow_new":
+		time.Sleep(slowNewDelay)
 	}
-	return acp.NewSessionResponse{SessionId: "sess-1"}, nil
+	return acp.NewSessionResponse{SessionId: "sess-1", ConfigOptions: a.sessionConfig()}, nil
+}
+
+// sessionConfig advertises, for models and slow_new, a "model"-category
+// select option with values fast and smart.
+func (a *agent) sessionConfig() []acp.SessionConfigOption {
+	if a.script != "models" && a.script != "slow_new" {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return []acp.SessionConfigOption{{Select: &acp.SessionConfigOptionSelect{
+		Id:           "model",
+		Name:         "Model",
+		Type:         "select",
+		Category:     acp.Ptr(acp.SessionConfigOptionCategoryModel),
+		CurrentValue: acp.SessionConfigValueId(a.model),
+		Options: acp.SessionConfigSelectOptions{Ungrouped: &acp.SessionConfigSelectOptionsUngrouped{
+			{Name: "Fast", Value: "fast"},
+			{Name: "Smart", Value: "smart"},
+		}},
+	}}}
 }
 
 func (a *agent) LoadSession(ctx context.Context, p acp.LoadSessionRequest) (acp.LoadSessionResponse, error) {
@@ -146,6 +174,10 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 // slowCancelDelay, after which the pending prompt returns "cancelled"; a second
 // cancel releases it immediately. Other scripts ignore cancel.
 func (a *agent) Cancel(context.Context, acp.CancelNotification) error {
+	if a.script == "slow_end" {
+		a.releasePrompt()
+		return nil
+	}
 	if a.script != "slow_cancel" {
 		return nil
 	}
@@ -183,7 +215,12 @@ func (a *agent) Logout(context.Context, acp.LogoutRequest) (acp.LogoutResponse, 
 func (a *agent) ResumeSession(context.Context, acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
 	return acp.ResumeSessionResponse{}, nil
 }
-func (a *agent) SetSessionConfigOption(context.Context, acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
+func (a *agent) SetSessionConfigOption(_ context.Context, r acp.SetSessionConfigOptionRequest) (acp.SetSessionConfigOptionResponse, error) {
+	if v := r.ValueId; v != nil && v.ConfigId == "model" {
+		a.mu.Lock()
+		a.model = string(v.Value)
+		a.mu.Unlock()
+	}
 	return acp.SetSessionConfigOptionResponse{}, nil
 }
 func (a *agent) SetSessionMode(context.Context, acp.SetSessionModeRequest) (acp.SetSessionModeResponse, error) {

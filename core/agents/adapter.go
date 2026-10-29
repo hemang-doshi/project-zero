@@ -9,8 +9,9 @@ import (
 // permission requests arrive through the Callbacks given at construction.
 type Adapter interface {
 	Start(ctx context.Context) (Capabilities, error)
-	NewSession(ctx context.Context, cwd string) (AgentSessionID, error)
-	LoadSession(ctx context.Context, id AgentSessionID, cwd string) error // only when Capabilities.LoadSession
+	// NewSession and LoadSession return the session's advertised config options.
+	NewSession(ctx context.Context, cwd string) (AgentSessionID, []ConfigOption, error)
+	LoadSession(ctx context.Context, id AgentSessionID, cwd string) ([]ConfigOption, error) // only when Capabilities.LoadSession
 	Prompt(ctx context.Context, id AgentSessionID, blocks []Block) (StopReason, error)
 	Cancel(ctx context.Context, id AgentSessionID) error
 	SetConfigOption(ctx context.Context, id AgentSessionID, option, value string) error

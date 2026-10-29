@@ -103,6 +103,12 @@ var hubLimits = StoreLimits{20000, 32 << 20, 512 << 20, 64 << 10, 5 * time.Milli
 
 func newHubEnv(t *testing.T, script string) *hubEnv {
 	t.Helper()
+	return newHubEnvModel(t, script, "")
+}
+
+// newHubEnvModel routes "code" to the fake with the given model.
+func newHubEnvModel(t *testing.T, script, model string) *hubEnv {
+	t.Helper()
 	db, err := storage.Open(filepath.Join(t.TempDir(), "zero.db"))
 	if err != nil {
 		t.Fatal(err)
@@ -113,7 +119,7 @@ func newHubEnv(t *testing.T, script string) *hubEnv {
 		clock: &testClock{t: time.Date(2026, 10, 29, 9, 0, 0, 0, time.UTC)},
 		rt:    &fakeRuntime{projects: []runtime.Project{{ID: "p1", Name: "p1", Path: proj}}},
 		cfg: Config{Adapters: map[string]AdapterConfig{"fake": fakeAgentCommand(t, script)},
-			Routes: map[string]Route{"code": {Adapter: "fake"}}}}
+			Routes: map[string]Route{"code": {Adapter: "fake", Model: model}}}}
 	done := make(chan struct{})
 	e.sleep = func(d time.Duration) {
 		if d != cancelGrace {
@@ -660,4 +666,98 @@ func TestSubscribeAndListFanOut(t *testing.T) {
 	if statuses[0] != "idle" {
 		t.Fatalf("statuses %v", statuses)
 	}
+}
+
+func (e *hubEnv) liveStatus(id SessionID) string {
+	e.h.mu.Lock()
+	defer e.h.mu.Unlock()
+	if l := e.h.live[id]; l != nil {
+		return l.status
+	}
+	return ""
+}
+
+func TestCancelDuringBindingNeverDispatches(t *testing.T) {
+	e := newHubEnv(t, "slow_new")
+	id := e.newSession()
+	res := make(chan error, 1)
+	go func() {
+		_, err := e.exec("agent.prompt", map[string]any{"session": id, "text": "hi"})
+		res <- err
+	}()
+	waitUntil(t, 10*time.Second, "binding", func() bool { return e.liveStatus(id) == "running" })
+	e.must("agent.cancel", map[string]any{"session": id})
+	if err := <-res; err != nil {
+		t.Fatal(err)
+	}
+	end := decode[TurnEndData](t, e.waitEvent(id, KindTurnEnd, nil))
+	if end.StopReason != "cancelled" {
+		t.Fatalf("turn_end = %+v", end)
+	}
+	e.waitStatus(id, "idle")
+	time.Sleep(300 * time.Millisecond)
+	if n := countText(e.events(id), KindAgent, "model:"); n != 0 {
+		t.Fatalf("agent received the prompt: %v", kindsOf(e.events(id)))
+	}
+}
+
+func TestCancelThenEndTurnMarksOpenToolsCancelled(t *testing.T) {
+	e := newHubEnv(t, "slow_end")
+	id := e.newSession()
+	e.must("agent.prompt", map[string]any{"session": id, "text": "work"})
+	e.waitStatus(id, "running")
+	e.h.update("fake", "sess-1", KindTool, ToolData{ToolCallID: "t1", Title: "Run", Status: "in_progress"})
+	e.must("agent.cancel", map[string]any{"session": id})
+	end := decode[TurnEndData](t, e.waitEvent(id, KindTurnEnd, nil))
+	if end.StopReason != "end_turn" {
+		t.Fatalf("turn_end = %+v", end)
+	}
+	u := decode[ToolData](t, e.waitEvent(id, KindToolUpdate, nil))
+	if u.ToolCallID != "t1" || u.Status != "cancelled" {
+		t.Fatalf("tool_update = %+v", u)
+	}
+	e.waitStatus(id, "idle")
+}
+
+func routeModelTurn(t *testing.T, model string) (*hubEnv, SessionID) {
+	e := newHubEnvModel(t, "models", model)
+	id := e.newSession()
+	e.must("agent.prompt", map[string]any{"session": id, "text": "which"})
+	e.waitEvent(id, KindTurnEnd, nil)
+	cfg := decode[ConfigData](t, e.waitEvent(id, KindConfig, nil))
+	if len(cfg.Options) != 1 || cfg.Options[0].Category != "model" || len(cfg.Options[0].Values) != 2 {
+		t.Fatalf("config = %+v", cfg)
+	}
+	return e, id
+}
+
+func TestRouteModelAppliedWhenAdvertised(t *testing.T) {
+	e, id := routeModelTurn(t, "smart")
+	e.waitEvent(id, KindAgent, has("model:smart"))
+	if r, _ := e.h.store.Session(context.Background(), id); r.Model != "smart" {
+		t.Fatalf("model = %q", r.Model)
+	}
+	var ok bool
+	for _, a := range e.rt.auditLog() {
+		ok = ok || a.Action == "agent.prompt" && a.Correlation == "fake/smart"
+	}
+	if !ok {
+		t.Fatalf("audit = %+v", e.rt.auditLog())
+	}
+}
+
+func TestRouteModelIgnoredWhenNotAdvertised(t *testing.T) {
+	e, id := routeModelTurn(t, "huge")
+	e.waitEvent(id, KindAgent, has("model:fast"))
+	if r, _ := e.h.store.Session(context.Background(), id); r.Model != "" {
+		t.Fatalf("model = %q", r.Model)
+	}
+}
+
+func TestConfigSetUsesInitialOptions(t *testing.T) {
+	e, id := routeModelTurn(t, "")
+	e.waitStatus(id, "idle")
+	e.must("agent.config.set", map[string]any{"session": id, "option": "model", "value": "smart"})
+	e.must("agent.prompt", map[string]any{"session": id, "text": "which"})
+	e.waitEvent(id, KindAgent, has("model:smart"))
 }

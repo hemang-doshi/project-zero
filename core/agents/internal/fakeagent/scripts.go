@@ -28,6 +28,9 @@ func init() {
 		"plan_usage":  planUsage,
 		"crash":       crash,
 		"load_crash":  crash, // crash, advertising loadSession
+		"models":      models,
+		"slow_new":    models, // session/new takes slowNewDelay
+		"slow_end":    slowEnd,
 		"slow_cancel": slowCancel,
 		"huge":        huge,
 		"stall":       echo, // never reached: input stops after initialize
@@ -174,5 +177,23 @@ func huge(ctx context.Context, a *agent, sid acp.SessionId) (acp.PromptResponse,
 	if err := a.update(ctx, sid, u); err != nil {
 		return acp.PromptResponse{}, err
 	}
+	return endTurn, nil
+}
+
+// models: one chunk "model:<current model value>" (see sessionConfig).
+func models(ctx context.Context, a *agent, sid acp.SessionId) (acp.PromptResponse, error) {
+	a.mu.Lock()
+	m := a.model
+	a.mu.Unlock()
+	if err := a.chunk(ctx, sid, "model:"+m); err != nil {
+		return acp.PromptResponse{}, err
+	}
+	return endTurn, nil
+}
+
+// slowEnd: block until the first session/cancel, then finish with end_turn
+// (an agent that completes its turn despite the cancel).
+func slowEnd(_ context.Context, a *agent, _ acp.SessionId) (acp.PromptResponse, error) {
+	<-a.release
 	return endTurn, nil
 }
