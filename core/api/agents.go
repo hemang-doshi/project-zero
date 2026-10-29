@@ -210,14 +210,14 @@ func streamEvents(done <-chan struct{}, send func(string, any) error, page func(
 			log.Printf("agents: stream page read failed after seq %d: %v", last, err)
 			return
 		}
+		if len(events) == 0 { // pages may be cut short by the store's byte cap
+			break
+		}
 		for _, ev := range events {
 			if err = send("agent", ev); err != nil {
 				return
 			}
 			last = ev.Seq
-		}
-		if len(events) < agentPageMax {
-			break
 		}
 	}
 	ticker := time.NewTicker(15 * time.Second)

@@ -595,7 +595,12 @@ func (s *Store) Run(ctx context.Context) {
 	}
 }
 
-// Events returns committed rows after seq; limit <= 0 means no limit.
+// maxEventsPageBytes bounds one Events page's data so a response stays well
+// under the client's 16 MiB cap; callers continue from the last seq.
+const maxEventsPageBytes = 8 << 20
+
+// Events returns committed rows after seq; limit <= 0 means no row limit. A
+// page ends once its data reaches maxEventsPageBytes (always at least one row).
 func (s *Store) Events(ctx context.Context, id SessionID, after int64, limit int) ([]Event, error) {
 	if limit <= 0 {
 		limit = -1
@@ -606,7 +611,8 @@ func (s *Store) Events(ctx context.Context, id SessionID, after int64, limit int
 	}
 	defer rows.Close()
 	var out []Event
-	for rows.Next() {
+	size := 0
+	for size < maxEventsPageBytes && rows.Next() {
 		ev := Event{Session: id}
 		var data []byte
 		var t string
@@ -615,6 +621,7 @@ func (s *Store) Events(ctx context.Context, id SessionID, after int64, limit int
 		}
 		ev.Data, ev.Time = data, parseTS(t)
 		out = append(out, ev)
+		size += len(data)
 	}
 	return out, rows.Err()
 }

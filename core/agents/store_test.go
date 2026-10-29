@@ -571,3 +571,39 @@ func TestStoreSessionsUpdateAndList(t *testing.T) {
 		t.Fatal("missing session found")
 	}
 }
+
+func TestEventsPageStopsAtByteCap(t *testing.T) {
+	s := newTestStore(t, DefaultLimits, nil)
+	createSession(t, s, "s1", "idle")
+	big := strings.Repeat("x", 60000)
+	for i := range 200 {
+		add(t, s, "s1", KindTool, ToolData{ToolCallID: fmt.Sprint("t", i), Content: []ToolContent{{Type: "text", Text: big}}})
+	}
+	flush(t, s)
+	var after int64
+	rows := 0
+	for pages := 0; ; pages++ {
+		evs, err := s.Events(context.Background(), "s1", after, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(evs) == 0 {
+			if pages < 2 {
+				t.Fatalf("one page held all rows")
+			}
+			break
+		}
+		n := 0
+		for _, ev := range evs {
+			n += len(ev.Data)
+		}
+		if n > maxEventsPageBytes+64<<10 {
+			t.Fatalf("page of %d bytes", n)
+		}
+		rows += len(evs)
+		after = evs[len(evs)-1].Seq
+	}
+	if rows != 200 {
+		t.Fatalf("rows = %d", rows)
+	}
+}

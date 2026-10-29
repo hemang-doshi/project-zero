@@ -385,7 +385,7 @@ func TestAgentsRoutesUnavailableWithoutHub(t *testing.T) {
 // the read), the backfill spans several full pages, and a closed live channel
 // ends the stream.
 func TestStreamEventsMergesPagesAndLive(t *testing.T) {
-	const stored = 7 + agentPageMax*2 + 3 // two full pages after seq 7, then a short one
+	const stored = 7 + agentPageMax*2 + 3 // two full pages after seq 7, a short one, then an empty one
 	ev := func(seq int64) agents.Event { return agents.Event{Session: "s", Seq: seq, Kind: agents.KindInfo} }
 	live := make(chan agents.Event, 16)
 	for _, seq := range []int64{stored - 1, stored, stored + 1, stored, stored + 2} {
@@ -418,7 +418,7 @@ func TestStreamEventsMergesPagesAndLive(t *testing.T) {
 			t.Fatalf("frame %d seq %d", i, seq)
 		}
 	}
-	if fmt.Sprint(pages) != fmt.Sprint([]int64{7, 7 + agentPageMax, 7 + 2*agentPageMax}) {
+	if fmt.Sprint(pages) != fmt.Sprint([]int64{7, 7 + agentPageMax, 7 + 2*agentPageMax, stored}) {
 		t.Fatalf("pages after %v", pages)
 	}
 }
@@ -516,5 +516,23 @@ func TestSlowCommandOutlivesServerTimeouts(t *testing.T) {
 	// The request context must not end at the read timeout either.
 	if d := time.Since(start); d < 900*time.Millisecond {
 		t.Fatalf("command ended after %v, before the adapter exited", d)
+	}
+}
+
+// A page cut short by the store's byte cap is not the end of the backlog.
+func TestStreamEventsContinuesAfterShortPage(t *testing.T) {
+	page := func(after int64) ([]agents.Event, error) {
+		var out []agents.Event
+		for seq := after + 1; seq <= 5 && len(out) < 2; seq++ {
+			out = append(out, agents.Event{Session: "s", Seq: seq, Kind: agents.KindInfo})
+		}
+		return out, nil
+	}
+	live := make(chan agents.Event)
+	close(live)
+	var got []int64
+	streamEvents(make(chan struct{}), func(_ string, v any) error { got = append(got, v.(agents.Event).Seq); return nil }, page, live, 0)
+	if fmt.Sprint(got) != "[1 2 3 4 5]" {
+		t.Fatalf("got %v", got)
 	}
 }
