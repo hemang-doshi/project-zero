@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { scanPrompt } from './airlock-scanner'
 
@@ -32,5 +34,24 @@ describe('scanPrompt', () => {
     expect(scanPrompt(null)).toEqual({ state: 'blocked', reason: 'invalid-input' })
     expect(scanPrompt('x'.repeat(32001))).toEqual({ state: 'blocked', reason: 'too-large' })
     expect(scanPrompt('🔐'.repeat(9000))).toEqual({ state: 'blocked', reason: 'too-large' })
+  })
+
+  type FixtureCase = {
+    name: string
+    text?: string
+    goOnly?: boolean
+    state: string
+    hits: unknown[]
+  }
+  const cases = (
+    JSON.parse(
+      readFileSync(resolve(__dirname, '../../../../proto/fixtures/airlock-cases.json'), 'utf8')
+    ) as FixtureCase[]
+  ).filter((c) => !c.goOnly)
+
+  it.each(cases)('shared fixture: $name', (c) => {
+    const result = scanPrompt(c.text)
+    expect(result.state).toBe(c.state)
+    expect(result.state === 'blocked' ? [] : result.hits).toEqual(c.hits)
   })
 })

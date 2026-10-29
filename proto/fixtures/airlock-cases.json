@@ -1,0 +1,425 @@
+[
+  {
+    "name": "holds secret assignment",
+    "text": "password = \"synthetic-secret-123\"",
+    "state": "held",
+    "hits": [
+      {
+        "category": "credential",
+        "detectorId": "secret-assignment",
+        "confidence": "high",
+        "start": 12,
+        "end": 32
+      }
+    ]
+  },
+  {
+    "name": "holds bearer token",
+    "text": "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123",
+    "state": "held",
+    "hits": [
+      {
+        "category": "credential",
+        "detectorId": "bearer-token",
+        "confidence": "high",
+        "start": 22,
+        "end": 51
+      }
+    ]
+  },
+  {
+    "name": "holds known token prefix",
+    "text": "sk-abcdefghijklmnopqrstuvwxyz123456",
+    "state": "held",
+    "hits": [
+      {
+        "category": "credential",
+        "detectorId": "known-token-prefix",
+        "confidence": "high",
+        "start": 0,
+        "end": 35
+      }
+    ]
+  },
+  {
+    "name": "holds github and aws tokens",
+    "text": "ghp_abcdefghijklmnopqrstuvwx and AKIAABCDEFGHIJKLMNOP",
+    "state": "held",
+    "hits": [
+      {
+        "category": "credential",
+        "detectorId": "known-token-prefix",
+        "confidence": "high",
+        "start": 0,
+        "end": 28
+      },
+      {
+        "category": "credential",
+        "detectorId": "known-token-prefix",
+        "confidence": "high",
+        "start": 33,
+        "end": 53
+      }
+    ]
+  },
+  {
+    "name": "holds pem private key",
+    "text": "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
+    "state": "held",
+    "hits": [
+      {
+        "category": "private-key",
+        "detectorId": "pem-private-key",
+        "confidence": "high",
+        "start": 0,
+        "end": 57
+      }
+    ]
+  },
+  {
+    "name": "holds rsa pem private key",
+    "text": "x -----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY----- y",
+    "state": "held",
+    "hits": [
+      {
+        "category": "private-key",
+        "detectorId": "pem-private-key",
+        "confidence": "high",
+        "start": 2,
+        "end": 67
+      }
+    ]
+  },
+  {
+    "name": "holds contextual card",
+    "text": "credit card 4111 1111 1111 1111",
+    "state": "held",
+    "hits": [
+      {
+        "category": "payment-card",
+        "detectorId": "contextual-luhn-card",
+        "confidence": "medium",
+        "start": 12,
+        "end": 31
+      }
+    ]
+  },
+  {
+    "name": "holds email",
+    "text": "contact me at sample@example.test",
+    "state": "held",
+    "hits": [
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 14,
+        "end": 33
+      }
+    ]
+  },
+  {
+    "name": "holds contextual phone",
+    "text": "phone: +1 (415) 555-0101",
+    "state": "held",
+    "hits": [
+      {
+        "category": "personal-contact",
+        "detectorId": "contextual-phone",
+        "confidence": "medium",
+        "start": 7,
+        "end": 24
+      }
+    ]
+  },
+  {
+    "name": "holds contextual account id",
+    "text": "account number: 1234 5678 9012",
+    "state": "held",
+    "hits": [
+      {
+        "category": "financial-id",
+        "detectorId": "contextual-account-id",
+        "confidence": "medium",
+        "start": 16,
+        "end": 30
+      }
+    ]
+  },
+  {
+    "name": "clear version",
+    "text": "version 1.2.3",
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "clear date",
+    "text": "date 2026-09-22",
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "clear card without context",
+    "text": "issue 4111 1111 1111 1111",
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "clear secret placeholder",
+    "text": "const password = inputValue",
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "clear placeholder angle brackets",
+    "text": "api_key = <your-key-here>",
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "clear sha256 text",
+    "text": "sha256 0123456789abcdef",
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "clear luhn-invalid card",
+    "text": "credit card 4111 1111 1111 1112",
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "clear empty",
+    "text": "",
+    "state": "clear",
+    "hits": []
+  },
+  {
+    "name": "utf16 offsets after emoji",
+    "text": "🔐 password = \"synthetic-secret-123\" é",
+    "state": "held",
+    "hits": [
+      {
+        "category": "credential",
+        "detectorId": "secret-assignment",
+        "confidence": "high",
+        "start": 15,
+        "end": 35
+      }
+    ]
+  },
+  {
+    "name": "utf16 offsets after BMP accents",
+    "text": "Zoë: sk-abcdefghijklmnopqrstuvwxyz123456",
+    "state": "held",
+    "hits": [
+      {
+        "category": "credential",
+        "detectorId": "known-token-prefix",
+        "confidence": "high",
+        "start": 5,
+        "end": 40
+      }
+    ]
+  },
+  {
+    "name": "overlap keeps first detector",
+    "text": "password = sk-abcdefghijklmnopqrstuvwxyz123456",
+    "state": "held",
+    "hits": [
+      {
+        "category": "credential",
+        "detectorId": "known-token-prefix",
+        "confidence": "high",
+        "start": 11,
+        "end": 46
+      }
+    ]
+  },
+  {
+    "name": "multiple hits sorted",
+    "text": "mail a@b.test then password: hunter2hunter2 and Bearer abcdefghijklmnop1234",
+    "state": "held",
+    "hits": [
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 5,
+        "end": 13
+      },
+      {
+        "category": "credential",
+        "detectorId": "secret-assignment",
+        "confidence": "high",
+        "start": 29,
+        "end": 43
+      },
+      {
+        "category": "credential",
+        "detectorId": "bearer-token",
+        "confidence": "high",
+        "start": 55,
+        "end": 75
+      }
+    ]
+  },
+  {
+    "name": "max hits capped at 20",
+    "text": "user0@example.test user1@example.test user2@example.test user3@example.test user4@example.test user5@example.test user6@example.test user7@example.test user8@example.test user9@example.test user10@example.test user11@example.test user12@example.test user13@example.test user14@example.test user15@example.test user16@example.test user17@example.test user18@example.test user19@example.test user20@example.test user21@example.test user22@example.test user23@example.test user24@example.test",
+    "state": "held",
+    "hits": [
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 0,
+        "end": 18
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 19,
+        "end": 37
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 38,
+        "end": 56
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 57,
+        "end": 75
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 76,
+        "end": 94
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 95,
+        "end": 113
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 114,
+        "end": 132
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 133,
+        "end": 151
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 152,
+        "end": 170
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 171,
+        "end": 189
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 190,
+        "end": 209
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 210,
+        "end": 229
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 230,
+        "end": 249
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 250,
+        "end": 269
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 270,
+        "end": 289
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 290,
+        "end": 309
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 310,
+        "end": 329
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 330,
+        "end": 349
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 350,
+        "end": 369
+      },
+      {
+        "category": "personal-contact",
+        "detectorId": "email-address",
+        "confidence": "medium",
+        "start": 370,
+        "end": 389
+      }
+    ]
+  },
+  {
+    "name": "blocks prompts above 1 MiB",
+    "goOnly": true,
+    "repeat": {
+      "char": "a",
+      "count": 1048577
+    },
+    "state": "blocked",
+    "reason": "too-large",
+    "hits": []
+  }
+]
