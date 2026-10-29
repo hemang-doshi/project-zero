@@ -199,6 +199,33 @@
 }
 
 /* Transcript */
+.zb-transcript {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.zb-transcript > .zb-scroll {
+  flex: 1;
+}
+.zb-hover-actions {
+  display: flex;
+  gap: var(--zb-s4);
+  opacity: 0;
+  transition: opacity var(--zb-t90) var(--zb-ease);
+}
+.zb-hover-actions--end {
+  justify-content: flex-end;
+}
+.zb-turn:hover > .zb-hover-actions,
+.zb-turn:focus-within > .zb-hover-actions {
+  opacity: 1;
+}
+.zb-user-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
 .zb-scroll {
   flex: 1;
   min-height: 0;

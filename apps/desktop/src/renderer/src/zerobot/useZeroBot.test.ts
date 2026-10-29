@@ -32,7 +32,13 @@ const agentEv = (session: string, seq: number, text = 'x'): AgentEvent => ({
   data: { messageId: 'm', text }
 })
 
-function fakeApi(over: Partial<DaemonApi> = {}) {
+function fakeApi(over: Partial<DaemonApi> = {}): {
+  api: DaemonApi
+  live: Map<string, (e: AgentEvent) => void>
+  stops: string[]
+  pushRecord: (r: SessionRecord) => void
+  closeList: () => void
+} {
   const live = new Map<string, (e: AgentEvent) => void>()
   const stops: string[] = []
   let listCb: (r: SessionRecord) => void = () => {}

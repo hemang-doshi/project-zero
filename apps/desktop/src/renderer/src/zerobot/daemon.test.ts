@@ -2,7 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 import type { AgentPush } from '../../../main/agents-client'
 import { createDaemonApi } from './daemon'
 
-function fakeZero(handlers: Record<string, (payload: unknown) => unknown> = {}) {
+function fakeZero(handlers: Record<string, (payload: unknown) => unknown> = {}): {
+  zero: Window['zero']
+  invoke: ReturnType<typeof vi.fn>
+  listeners: Set<(m: AgentPush) => void>
+  push: (m: AgentPush) => void
+} {
   const listeners = new Set<(m: AgentPush) => void>()
   const invoke = vi.fn(async (op: string, payload?: unknown) => {
     const h = handlers[op]
@@ -19,7 +24,7 @@ function fakeZero(handlers: Record<string, (payload: unknown) => unknown> = {}) 
   return { zero, invoke, listeners, push: (m: AgentPush) => [...listeners].forEach((l) => l(m)) }
 }
 
-const rawEvent = (seq: number) => ({
+const rawEvent = (seq: number): object => ({
   session: 's1',
   seq,
   kind: 'agent',
