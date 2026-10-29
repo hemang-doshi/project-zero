@@ -866,3 +866,22 @@ func TestGrantNeverAnswersAfterCancel(t *testing.T) {
 	}
 	close(e.release)
 }
+
+func TestAdapterRetryOp(t *testing.T) {
+	e := newHubEnv(t, "crash_start")
+	id := e.newSession()
+	_, err := e.exec("agent.prompt", map[string]any{"session": id, "text": "hi"})
+	wantErr(t, err, "VALIDATION: adapter fake unavailable")
+	waitUntil(t, 10*time.Second, "give up", func() bool { return e.h.Agents()[0].Status == StatusFailed })
+	if r := e.must("agent.adapter.retry", map[string]any{"adapter": "fake"}); len(r) != 0 {
+		t.Fatalf("retry = %v", r)
+	}
+	if st := e.h.Agents()[0]; st.Status != StatusStopped || st.Reason != "" {
+		t.Fatalf("state = %+v", st)
+	}
+	if !slices.Contains(e.rt.auditLog(), auditRec{"owner", "agent.adapter.retry", "fake", "RETRY", ""}) {
+		t.Fatalf("audit = %+v", e.rt.auditLog())
+	}
+	_, err = e.exec("agent.adapter.retry", map[string]any{"adapter": "nope"})
+	wantErr(t, err, "VALIDATION: unknown adapter nope")
+}

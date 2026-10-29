@@ -6,6 +6,7 @@ import * as path from 'node:path'
 import {
   AGENT_EVENT_KINDS,
   agentCommand,
+  commandTimeoutMs,
   listAgents,
   AgentWatches,
   streamSession,
@@ -187,6 +188,26 @@ describe('agents-client', () => {
     await agentCommand(sock, 'agent.cancel', { session: 's1' }, 'c1')
     expect(seen).toEqual({ id: 'c1', op: 'agent.cancel', body: { session: 's1' } })
     await expect(agentCommand(sock, 'cockpit.reset', {})).rejects.toThrow('unknown op')
+  })
+
+  it('agentCommand allows agent.adapter.retry', async () => {
+    let seen: unknown
+    const sock = await fake((req, res) => {
+      let b = ''
+      req.on('data', (c) => (b += c))
+      req.on('end', () => {
+        seen = JSON.parse(b)
+        res.writeHead(200, { 'Content-Type': 'application/json' })
+        res.end(JSON.stringify({ version: '0.1', id: 'r1', status: 'SUCCEEDED', data: {} }))
+      })
+    })
+    await agentCommand(sock, 'agent.adapter.retry', { adapter: 'claude' }, 'r1')
+    expect(seen).toEqual({ id: 'r1', op: 'agent.adapter.retry', body: { adapter: 'claude' } })
+  })
+
+  it('command timeouts cover the daemon write deadlines', () => {
+    expect(commandTimeoutMs('agent.prompt')).toBeGreaterThan(2 * 60_000)
+    expect(commandTimeoutMs('agent.login')).toBeGreaterThan(10 * 60_000)
   })
 
   it('listAgents unwraps the agents key', async () => {

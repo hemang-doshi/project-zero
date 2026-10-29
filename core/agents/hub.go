@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -334,6 +335,8 @@ func (h *Hub) Execute(ctx context.Context, principal string, op string, body jso
 		return h.deleteSession(ctx, body)
 	case "agent.login":
 		return h.login(ctx, principal, body)
+	case "agent.adapter.retry":
+		return h.retry(principal, body)
 	}
 	return nil, fmt.Errorf("VALIDATION: unknown op %s", op)
 }
@@ -519,6 +522,20 @@ func (h *Hub) configSet(ctx context.Context, body []byte) (any, error) {
 	if err := ad.SetConfigOption(ctx, agent, b.Option, b.Value); err != nil {
 		return nil, h.agentErr(l.adapter, err, "config change failed")
 	}
+	return empty{}, nil
+}
+
+// retry clears an adapter's crash give-up so the next use starts it again.
+func (h *Hub) retry(principal string, body []byte) (any, error) {
+	var b struct{ Adapter string }
+	if err := decodeStrict(body, &b); err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(h.sup.States(), func(s AdapterState) bool { return s.Name == b.Adapter }) {
+		return nil, fmt.Errorf("VALIDATION: unknown adapter %s", b.Adapter)
+	}
+	h.sup.Retry(b.Adapter)
+	_ = h.rt.RecordAudit(context.Background(), principal, "agent.adapter.retry", b.Adapter, "RETRY", "")
 	return empty{}, nil
 }
 

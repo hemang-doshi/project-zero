@@ -47,7 +47,8 @@ export const AGENT_COMMAND_OPS = [
   'agent.config.set',
   'agent.session.rename',
   'agent.session.delete',
-  'agent.login'
+  'agent.login',
+  'agent.adapter.retry'
 ] as const
 export type AgentsSessionsPayload = { project?: string; limit?: number; cursor?: string }
 export type AgentsEventsPayload = { session: string; after?: number; limit?: number }

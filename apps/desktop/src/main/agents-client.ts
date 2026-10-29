@@ -67,11 +67,18 @@ function errorText(status: number, raw: string): string {
   return `Agent request rejected (${status})`
 }
 
+// Commands are synchronous on the daemon (2 min write deadline; 10 min for
+// agent.login), so the client waits a little longer than that.
+export function commandTimeoutMs(op: string): number {
+  return (op === 'agent.login' ? 10 : 2) * 60_000 + 15_000
+}
+
 function request(
   socketPath: string,
   method: 'GET' | 'POST',
   path: string,
-  body?: unknown
+  body?: unknown,
+  timeoutMs = REQUEST_TIMEOUT_MS
 ): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const payload = body === undefined ? undefined : JSON.stringify(body)
@@ -115,7 +122,7 @@ function request(
         res.on('error', reject)
       }
     )
-    req.setTimeout(REQUEST_TIMEOUT_MS, () => req.destroy(new Error('Agent request timed out')))
+    req.setTimeout(timeoutMs, () => req.destroy(new Error('Agent request timed out')))
     req.on('error', reject)
     req.end(payload)
   })
@@ -177,7 +184,13 @@ export function agentCommand(
   id: string = randomUUID()
 ): Promise<unknown> {
   if (!isAgentCommandOp(op)) return Promise.reject(new Error(`VALIDATION: unknown op ${op}`))
-  return request(socketPath, 'POST', '/v0.1/agents/commands', { id, op, body })
+  return request(
+    socketPath,
+    'POST',
+    '/v0.1/agents/commands',
+    { id, op, body },
+    commandTimeoutMs(op)
+  )
 }
 
 type StreamHooks = {
