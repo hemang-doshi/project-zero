@@ -104,3 +104,15 @@ func TestIdempotentRejectsIntegrationPrincipal(t *testing.T) {
 		t.Fatalf("%v ran=%v", e, ran)
 	}
 }
+
+func TestPutOwnerGrantLongTarget(t *testing.T) {
+	r := openTest(t, t.TempDir()+"/z.db")
+	target := "zero:" + strings.Repeat("d/", 200)
+	if e := r.PutOwnerGrant(context.Background(), "agent.tool.edit", target, "ALWAYS_ALLOWED", "c1"); e != nil {
+		t.Fatal(e)
+	}
+	gs, e := r.OwnerGrants(context.Background(), "agent.tool.edit", "zero:")
+	if e != nil || len(gs) != 1 || gs[0].Target != target {
+		t.Fatalf("%v %v", gs, e)
+	}
+}

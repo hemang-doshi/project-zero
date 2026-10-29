@@ -2,7 +2,9 @@ package runtime
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -66,7 +68,7 @@ func (r *Runtime) OwnerGrants(ctx context.Context, capability, targetPrefix stri
 }
 
 // PutOwnerGrant sets an ALWAYS_ALLOWED or DENIED owner grant through the same
-// validated, audited grants.set operation. The command id is namespaced by
+// validated, audited grants.set operation. The command id is a fixed-length digest of
 // correlation, capability, target and state, so repeats are idempotent and
 // distinct changes never collide.
 func (r *Runtime) PutOwnerGrant(ctx context.Context, capability, target, state, correlation string) error {
@@ -74,7 +76,8 @@ func (r *Runtime) PutOwnerGrant(ctx context.Context, capability, target, state, 
 		return fmt.Errorf("VALIDATION: unsupported agent grant state")
 	}
 	b, _ := json.Marshal(grant{Principal: "owner", Capability: capability, Target: target, State: state})
-	id := "agent-grant:" + correlation + ":" + capability + ":" + target + ":" + state
+	sum := sha256.Sum256([]byte(strings.Join([]string{correlation, capability, target, state}, "\x00")))
+	id := "agent-grant:" + hex.EncodeToString(sum[:])
 	_, e := r.Execute(ctx, "owner", Request{ID: id, Op: "grants.set", Body: b})
 	return e
 }
