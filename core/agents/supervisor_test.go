@@ -3,6 +3,9 @@ package agents
 import (
 	"context"
 	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -165,6 +168,7 @@ func TestSupervisorRunningCrashEmitsExitAndRestarts(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("no exit event")
 	}
+	// Accounting precedes the exit event, so the status can no longer be stale.
 	waitStatus(t, s, "a", StatusReady)
 	if got := sl.got(); len(got) != 1 || got[0] != time.Second {
 		t.Fatalf("sleeps = %v", got)
@@ -198,5 +202,60 @@ func TestSupervisorCloseKillsChildren(t *testing.T) {
 	case n := <-s.Exits():
 		t.Fatalf("Close produced exit event %q", n)
 	default:
+	}
+}
+
+func TestSupervisorGetRacingExitLeavesNoOrphan(t *testing.T) {
+	marker := fmt.Sprintf("-zero-marker=%d", time.Now().UnixNano())
+	cfg := fakeAgentCommand(t, "crash")
+	cfg.Args = []string{marker}
+	sl := &sleeps{}
+	s := newTestSupervisor(t, "a", cfg, sl)
+	for round := 0; round < 3; round++ {
+		a, err := s.Get(context.Background(), "a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sid, err := a.NewSession(context.Background(), t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		stop := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := 0; i < 4; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+						_, _ = s.Get(context.Background(), "a")
+					}
+				}
+			}()
+		}
+		_, _ = a.Prompt(context.Background(), sid, []Block{{Type: "text", Text: "hi"}})
+		select {
+		case <-s.Exits():
+		case <-time.After(10 * time.Second):
+			t.Fatal("no exit event")
+		}
+		waitStatus(t, s, "a", StatusReady)
+		close(stop)
+		wg.Wait()
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(3 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		out, _ := exec.Command("pgrep", "-f", marker).Output()
+		if strings.TrimSpace(string(out)) == "" {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("orphaned agent processes: %s", out)
+		}
 	}
 }

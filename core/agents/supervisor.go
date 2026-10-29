@@ -59,12 +59,15 @@ type Supervisor struct {
 	entries map[string]*entry
 	closed  bool
 	done    chan struct{}
+	ctx     context.Context // cancelled by Close; bounds background launches
+	cancel  context.CancelFunc
 	exits   chan string
 }
 
 func NewSupervisor(cfg Config, cb func(adapter string) Callbacks, now func() time.Time, sleep func(time.Duration)) *Supervisor {
 	s := &Supervisor{cb: cb, now: now, sleep: sleep, entries: map[string]*entry{},
 		done: make(chan struct{}), exits: make(chan string, 16)}
+	s.ctx, s.cancel = context.WithCancel(context.Background())
 	if s.sleep == nil {
 		s.sleep = func(d time.Duration) {
 			t := time.NewTimer(d)
@@ -118,10 +121,10 @@ func (s *Supervisor) Get(ctx context.Context, name string) (Adapter, error) {
 	case e.state.Status == StatusFailed:
 		reason := e.state.Reason
 		s.mu.Unlock()
-		return nil, fmt.Errorf("UNAVAILABLE: adapter %s failed: %s", name, reason)
+		return nil, fmt.Errorf("CONFLICT: adapter %s failed: %s", name, reason)
 	case e.state.Status == StatusStarting:
 		s.mu.Unlock()
-		return nil, fmt.Errorf("UNAVAILABLE: adapter %s is restarting", name)
+		return nil, fmt.Errorf("CONFLICT: adapter %s restarting", name)
 	}
 	s.mu.Unlock()
 	a, err := s.launch(ctx, e)
@@ -182,19 +185,24 @@ func (s *Supervisor) watch(e *entry, a *ACPAdapter) {
 		return
 	}
 	e.adapter = nil
+	s.crashLocked(e) // account before anyone can observe the gap
 	s.mu.Unlock()
 	select {
 	case s.exits <- e.name:
 	default: // the hub is not draining; never block the supervisor
 	}
-	s.recordCrash(e)
 }
 
-// recordCrash counts a crash in the sliding window and either schedules a
-// restart after the backoff delay or gives up.
+// recordCrash is crashLocked for a launch that never produced an adapter.
 func (s *Supervisor) recordCrash(e *entry) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.crashLocked(e)
+}
+
+// crashLocked counts a crash in the sliding window and either schedules a
+// restart after the backoff delay or gives up. s.mu is held and e.adapter is nil.
+func (s *Supervisor) crashLocked(e *entry) {
 	now := s.now()
 	kept := e.crashes[:0]
 	for _, t := range e.crashes {
@@ -203,7 +211,6 @@ func (s *Supervisor) recordCrash(e *entry) {
 		}
 	}
 	e.crashes = append(kept, now)
-	e.adapter = nil
 	if s.closed {
 		return
 	}
@@ -228,7 +235,7 @@ func (s *Supervisor) restart(e *entry, delay time.Duration, gen int) {
 	}
 	// The command existed once, so a failure here is another crash unless it
 	// is now missing (launch marks that failed).
-	if _, err := s.launch(context.Background(), e); err != nil {
+	if _, err := s.launch(s.ctx, e); err != nil {
 		if !s.markedFailed(e) {
 			s.recordCrash(e)
 		}
@@ -272,6 +279,7 @@ func (s *Supervisor) Close() error {
 	}
 	s.closed = true
 	close(s.done)
+	s.cancel()
 	var running []*ACPAdapter
 	for _, e := range s.entries {
 		if e.adapter != nil {
