@@ -11,9 +11,6 @@ import (
 	"projectzero.local/zero/core/protocol"
 )
 
-// sessionGrantTTL bounds SESSION_ALLOWED grants created through PutOwnerGrant.
-const sessionGrantTTL = 8 * time.Hour
-
 // Hooks for the agent layer. The agents package imports runtime, never the reverse.
 
 // Grant is an owner grant row as seen by the agent policy.
@@ -68,16 +65,17 @@ func (r *Runtime) OwnerGrants(ctx context.Context, capability, targetPrefix stri
 	return out, rows.Err()
 }
 
-// PutOwnerGrant sets an owner grant through the same validated, audited
-// grants.set operation. correlation becomes the command id, so it must be unique
-// per distinct grant change. SESSION_ALLOWED grants expire after 8 hours.
+// PutOwnerGrant sets an ALWAYS_ALLOWED or DENIED owner grant through the same
+// validated, audited grants.set operation. The command id is namespaced by
+// correlation, capability, target and state, so repeats are idempotent and
+// distinct changes never collide.
 func (r *Runtime) PutOwnerGrant(ctx context.Context, capability, target, state, correlation string) error {
-	g := grant{Principal: "owner", Capability: capability, Target: target, State: state}
-	if state == "SESSION_ALLOWED" {
-		g.Expires = r.Now().Add(sessionGrantTTL).UTC().Format(time.RFC3339Nano)
+	if state != "ALWAYS_ALLOWED" && state != "DENIED" {
+		return fmt.Errorf("VALIDATION: unsupported agent grant state")
 	}
-	b, _ := json.Marshal(g)
-	_, e := r.Execute(ctx, "owner", Request{ID: correlation, Op: "grants.set", Body: b})
+	b, _ := json.Marshal(grant{Principal: "owner", Capability: capability, Target: target, State: state})
+	id := "agent-grant:" + correlation + ":" + capability + ":" + target + ":" + state
+	_, e := r.Execute(ctx, "owner", Request{ID: id, Op: "grants.set", Body: b})
 	return e
 }
 
@@ -98,6 +96,9 @@ func (r *Runtime) Idempotent(ctx context.Context, principal string, q Request, r
 		if e := json.Unmarshal(q.Body, &body); e != nil {
 			return v, fmt.Errorf("VALIDATION: body")
 		}
+	}
+	if strings.HasPrefix(principal, "integration:") {
+		return v, fmt.Errorf("AUTHORIZATION: integration capability ceiling")
 	}
 	signature := hash(struct {
 		P, O string
@@ -137,5 +138,5 @@ func (r *Runtime) ProjectByID(ctx context.Context, id string) (Project, error) {
 			return p, nil
 		}
 	}
-	return Project{}, fmt.Errorf("NOT_FOUND: project %s", id)
+	return Project{}, fmt.Errorf("VALIDATION: unknown project")
 }

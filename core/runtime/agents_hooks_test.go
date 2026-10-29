@@ -53,3 +53,54 @@ func TestRecordAuditChains(t *testing.T) {
 		t.Fatalf("%v %v", prevs, hashes)
 	}
 }
+
+func TestPutOwnerGrantRepeatAndChange(t *testing.T) {
+	r := openTest(t, t.TempDir()+"/z.db")
+	ctx := context.Background()
+	put := func(target, state, corr string) {
+		t.Helper()
+		if e := r.PutOwnerGrant(ctx, "agent.tool.execute", target, state, corr); e != nil {
+			t.Fatal(e)
+		}
+	}
+	states := func() map[string]string {
+		gs, e := r.OwnerGrants(ctx, "agent.tool.execute", "")
+		if e != nil {
+			t.Fatal(e)
+		}
+		m := map[string]string{}
+		for _, g := range gs {
+			m[g.Target] = g.State
+		}
+		return m
+	}
+	put("zero:go test", "ALWAYS_ALLOWED", "c1")
+	put("zero:go build", "DENIED", "c1")
+	if m := states(); m["zero:go test"] != "ALWAYS_ALLOWED" || m["zero:go build"] != "DENIED" {
+		t.Fatalf("%v", m)
+	}
+	command(t, r, "revoke", "grants.set", map[string]string{"principal": "owner", "capability": "agent.tool.execute", "target": "zero:go test", "state": "ASK"})
+	put("zero:go test", "ALWAYS_ALLOWED", "c2")
+	if m := states(); m["zero:go test"] != "ALWAYS_ALLOWED" {
+		t.Fatalf("%v", m)
+	}
+	if e := r.PutOwnerGrant(ctx, "agent.tool.execute", "zero:x y", "SESSION_ALLOWED", "c3"); e == nil || !strings.Contains(e.Error(), "unsupported agent grant state") {
+		t.Fatalf("%v", e)
+	}
+}
+
+func TestProjectByIDUnknown(t *testing.T) {
+	r := openTest(t, t.TempDir()+"/z.db")
+	if _, e := r.ProjectByID(context.Background(), "nope"); e == nil || !strings.HasPrefix(e.Error(), "VALIDATION: unknown project") {
+		t.Fatalf("%v", e)
+	}
+}
+
+func TestIdempotentRejectsIntegrationPrincipal(t *testing.T) {
+	r := openTest(t, t.TempDir()+"/z.db")
+	ran := false
+	_, e := r.Idempotent(context.Background(), "integration:x", Request{ID: "i1", Op: "o"}, func() (Response, error) { ran = true; return Response{}, nil })
+	if e == nil || !strings.HasPrefix(e.Error(), "AUTHORIZATION: integration capability ceiling") || ran {
+		t.Fatalf("%v ran=%v", e, ran)
+	}
+}

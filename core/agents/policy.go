@@ -9,8 +9,10 @@ import (
 )
 
 // Pattern derives the grant capability and pattern for a permission request.
-// ok is false when the request cannot be expressed as a grant (unknown kind,
-// empty command, no paths, or a path outside projectRoot).
+// ok is false when the request is not grantable, so the owner is always asked:
+// unknown kind, shell metacharacters or fewer than two tokens in a command, or
+// anything but exactly one path inside projectRoot (the root itself excluded).
+// Path patterns have glob characters escaped so a grant is exact.
 func Pattern(req PermissionRequest, projectRoot string) (capability, pattern string, ok bool) {
 	capability = "agent.tool." + req.ToolKind
 	switch req.ToolKind {
@@ -19,15 +21,30 @@ func Pattern(req PermissionRequest, projectRoot string) (capability, pattern str
 		return capability, p, p != ""
 	case "edit", "delete", "move":
 		rels, ok := relPaths(req.Paths, projectRoot)
-		if !ok {
+		if !ok || len(rels) != 1 || rels[0] == "." {
 			return capability, "", false
 		}
-		return capability, rels[0], true
+		return capability, escapeGlob(rels[0]), true
 	}
 	return capability, "", false
 }
 
+func escapeGlob(s string) string {
+	var b strings.Builder
+	for _, c := range s {
+		if strings.ContainsRune(`*?[\`, c) {
+			b.WriteByte('\\')
+		}
+		b.WriteRune(c)
+	}
+	return b.String()
+}
+
+// commandPattern returns "" for commands that must always be asked about.
 func commandPattern(cmd string) string {
+	if strings.ContainsAny(cmd, ";&|$`><()\n\r") {
+		return ""
+	}
 	toks := strings.Fields(cmd)
 	if len(toks) == 0 {
 		return ""
@@ -35,6 +52,9 @@ func commandPattern(cmd string) string {
 	n := 1
 	for n < len(toks) && !stops(toks[n]) {
 		n++
+	}
+	if n < 2 {
+		return ""
 	}
 	return strings.Join(toks[:n], " ")
 }
