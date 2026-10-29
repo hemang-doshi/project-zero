@@ -32,7 +32,6 @@ export const CANONICAL_ROUTE_ORDER = [
   'network',
   'flightRecorder',
   'airlock',
-  'zeroBot',
   'skillLab'
 ] as const
 

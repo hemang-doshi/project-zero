@@ -8,7 +8,6 @@ export const ROUTE_TITLES: Record<RouteId, string> = {
   network: 'Network',
   flightRecorder: 'Flight Recorder',
   airlock: 'Airlock',
-  zeroBot: 'Zero Bot',
   skillLab: 'Skill Lab'
 }
 

@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, protocol, net, dialog } from 'electron'
+import { app, shell, BrowserWindow, Menu, protocol, net, dialog } from 'electron'
 import { mkdirSync } from 'node:fs'
 import { join } from 'path'
 import { is } from '@electron-toolkit/utils'
@@ -12,6 +12,8 @@ import {
   bridgePair
 } from './ipc'
 import { PrefsStore, startupMigrate } from './prefs'
+import { buildAppMenuTemplate, type MenuCommand } from './app-menu'
+import { mainWindowOptions } from './window-options'
 import { createWallpaperImageHandler, IMAGE_EXTENSIONS } from './wallpaper-image'
 import { createSkillDiscoverer } from './skills'
 import { createDeviceLister } from './devices'
@@ -43,17 +45,20 @@ const pickImage = async (): Promise<string | null> => {
 
 const serveWallpaperImage = createWallpaperImageHandler((fileUrl) => net.fetch(fileUrl))
 
-function createWindow(model: CockpitModel): void {
-  const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
-    show: false,
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      sandbox: true
-    }
+function createWindow(model: CockpitModel, store: PrefsStore): void {
+  const mainWindow = new BrowserWindow(mainWindowOptions(store.load().windowBounds))
+
+  // Remember the size (debounced); the view itself persists through prefs.set.
+  let resizeTimer: ReturnType<typeof setTimeout> | undefined
+  mainWindow.on('resize', () => {
+    clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => {
+      if (mainWindow.isDestroyed() || mainWindow.isFullScreen()) return
+      const [width, height] = mainWindow.getContentSize()
+      store.save({ ...store.load(), windowBounds: { width, height } })
+    }, 500)
   })
+  mainWindow.on('closed', () => clearTimeout(resizeTimer))
 
   // One app-lifetime model: windows attach pushes, the tray subscribes.
   attachCockpitPush(model, mainWindow)
@@ -113,10 +118,15 @@ app.whenReady().then(() => {
   })
   model.start()
 
+  const sendMenu = (command: MenuCommand): void => {
+    BrowserWindow.getFocusedWindow()?.webContents.send('zero:menu', command)
+  }
+  Menu.setApplicationMenu(Menu.buildFromTemplate(buildAppMenuTemplate(sendMenu, development)))
+
   const openDesktop = (): void => {
     const win = BrowserWindow.getAllWindows()[0]
     if (win === undefined) {
-      createWindow(model)
+      createWindow(model, store)
       return
     }
     if (win.isMinimized()) win.restore()
@@ -124,10 +134,10 @@ app.whenReady().then(() => {
     win.focus()
   }
   createTray(model, { openDesktop, quit: () => app.quit() })
-  createWindow(model)
+  createWindow(model, store)
 
   app.on('activate', function () {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow(model)
+    if (BrowserWindow.getAllWindows().length === 0) createWindow(model, store)
   })
 })
 

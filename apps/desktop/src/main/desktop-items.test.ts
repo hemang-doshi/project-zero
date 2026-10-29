@@ -13,7 +13,10 @@ type File = { id: string; name: string; ext: 'txt' | 'png' | 'pdf' | 'notes'; co
 type Items = { icons: Icon[]; files: File[] }
 
 const data = items as unknown as Items
-const routeIcons = data.icons.filter((i) => i.kind === 'route')
+// The Zero Bot icon switches the main view; it is not a canvas window route.
+const VIEW_ICON = 'zeroBot'
+const allRouteIcons = data.icons.filter((i) => i.kind === 'route')
+const routeIcons = allRouteIcons.filter((i) => i.route !== VIEW_ICON)
 const fileIcons = data.icons.filter((i) => i.kind === 'file')
 
 describe('desktop-items.json', () => {
@@ -29,7 +32,8 @@ describe('desktop-items.json', () => {
   })
 
   it('references a valid RouteId for every route-kind icon', () => {
-    expect(routeIcons).toHaveLength(7)
+    expect(routeIcons).toHaveLength(6)
+    expect(allRouteIcons.filter((i) => i.route === VIEW_ICON)).toHaveLength(1)
     for (const icon of routeIcons) {
       expect(typeof icon.route).toBe('string')
       expect((CANONICAL_ROUTE_ORDER as readonly string[]).includes(icon.route as string)).toBe(true)

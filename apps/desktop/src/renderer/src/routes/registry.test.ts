@@ -9,7 +9,6 @@ const ALL_IDS = [
   'network',
   'flightRecorder',
   'airlock',
-  'zeroBot',
   'skillLab'
 ] as const
 

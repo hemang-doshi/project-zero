@@ -112,6 +112,30 @@
   border-top: 1px solid var(--zb-divider);
 }
 
+/* Sidebar resize handle and header menu */
+.zb-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 5;
+  width: 8px;
+  margin-left: -4px;
+  cursor: col-resize;
+}
+.zb-app--no-sidebar .zb-sidebar {
+  visibility: hidden;
+}
+.zb-more {
+  top: var(--zb-s48);
+  right: var(--zb-s16);
+  bottom: auto;
+  left: auto;
+  z-index: 6;
+  min-width: 160px;
+  margin: 0;
+  padding: var(--zb-s4);
+}
+
 /* Buttons */
 .zb-btn {
   padding: var(--zb-s4) var(--zb-s12);

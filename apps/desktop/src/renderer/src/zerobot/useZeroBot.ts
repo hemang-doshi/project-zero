@@ -33,6 +33,8 @@ export type ZeroBotState = {
 }
 export type ZeroBotActions = {
   start(): () => void
+  /** Retry the daemon connection now instead of waiting for the backoff timer. */
+  reconnect(): void
   select(id: string | null): Promise<void>
   newThread(project?: string): Promise<void>
   send(text: string, attachments?: SendAttachment[]): Promise<void>
@@ -97,6 +99,7 @@ export function createZeroBotStore(
     set((s) => ({ [key]: { ...s[key], [id]: value } }) as Partial<ZeroBotState>)
   }
   let stopSession: (() => void) | null = null
+  let reload: (() => void) | null = null
   let selectToken = 0
 
   const refreshAdapters = async (): Promise<void> => {
@@ -147,9 +150,15 @@ export function createZeroBotStore(
         retry()
       }
     }
+    reload = () => {
+      delay = RETRY_MIN_MS
+      cancelRetry?.()
+      void load()
+    }
     void load()
     return () => {
       stopped = true
+      reload = null
       cancelRetry?.()
       stopList?.()
       stopSession?.()
@@ -308,6 +317,7 @@ export function createZeroBotStore(
 
   const actions: ZeroBotActions = {
     start,
+    reconnect: () => reload?.(),
     select,
     newThread,
     send,
@@ -350,11 +360,16 @@ export function createZeroBotStore(
   return { store, actions }
 }
 
-let instance: ReturnType<typeof createZeroBotStore> | null = null
-const shared = (): ReturnType<typeof createZeroBotStore> =>
+export type ZeroBotController = ReturnType<typeof createZeroBotStore>
+
+let instance: ZeroBotController | null = null
+/** The app-lifetime controller, bound to the preload bridge on first use. */
+export const sharedController = (): ZeroBotController =>
   (instance ??= createZeroBotStore(createDaemonApi()))
 
-export function useZeroBot<T>(selector: (s: ZeroBotState) => T): T {
-  return useStore(shared().store, selector)
+export function useZeroBot<T>(
+  selector: (s: ZeroBotState) => T,
+  c: ZeroBotController = sharedController()
+): T {
+  return useStore(c.store, selector)
 }
-export const zeroBotActions = (): ZeroBotActions => shared().actions

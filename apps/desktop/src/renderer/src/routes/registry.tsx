@@ -6,7 +6,6 @@ import { FlightRecorderRoute } from './FlightRecorderRoute'
 import { NetworkRoute } from './NetworkRoute'
 import { RuntimeRoute } from './RuntimeRoute'
 import { SkillLabRoute } from './SkillLabRoute'
-import { ZeroBotRoute } from './ZeroBotRoute'
 
 export const ROUTES: Record<RouteId, FC> = {
   desk: DeskRoute,
@@ -14,6 +13,5 @@ export const ROUTES: Record<RouteId, FC> = {
   network: NetworkRoute,
   flightRecorder: FlightRecorderRoute,
   airlock: AirlockRoute,
-  zeroBot: ZeroBotRoute,
   skillLab: SkillLabRoute
 }

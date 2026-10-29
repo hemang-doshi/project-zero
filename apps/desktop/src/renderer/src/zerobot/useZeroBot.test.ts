@@ -124,6 +124,24 @@ describe('zero bot controller', () => {
     expect(f.stops).toEqual(['s1'])
   })
 
+  it('reconnects immediately on demand instead of waiting for the timer', async () => {
+    let fail = true
+    const f = fakeApi({
+      agents: async () => {
+        if (fail) throw new Error('ECONNREFUSED')
+        return [adapter()]
+      }
+    })
+    const { store, actions } = createZeroBotStore(f.api, { schedule: () => () => {} })
+    actions.start()
+    await tick()
+    expect(store.getState().daemon).toBe('unreachable')
+    fail = false
+    actions.reconnect()
+    await tick()
+    expect(store.getState().daemon).toBe('ok')
+  })
+
   it('creates a thread first when sending with none selected', async () => {
     const command = vi.fn(async (op: string) =>
       op === 'agent.session.new' ? { session: 's1' } : { state: 'running' }

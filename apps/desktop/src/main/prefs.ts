@@ -25,6 +25,9 @@ export type Prefs = {
   zOrder: string[]
   minimized: string[]
   layoutVersion: number
+  /** Top-level view of the main window; absent in old files, meaning Zero Bot. */
+  view?: 'zerobot' | 'desktop'
+  windowBounds?: { width: number; height: number }
 }
 
 export function defaultPrefs(): Prefs {
@@ -100,6 +103,19 @@ export function applyPrefsPatch(prefs: Prefs, patch: unknown): Prefs {
   const next: Prefs = { ...prefs }
   if (p.theme === 'light' || p.theme === 'dark') next.theme = p.theme
   if (isWallpaper(p.wallpaper)) next.wallpaper = { ...p.wallpaper }
+  if (p.view === 'zerobot' || p.view === 'desktop') next.view = p.view
+  const wb = p.windowBounds as { width?: unknown; height?: unknown } | undefined
+  if (
+    typeof wb?.width === 'number' &&
+    typeof wb.height === 'number' &&
+    Number.isInteger(wb.width) &&
+    Number.isInteger(wb.height) &&
+    wb.width >= 600 &&
+    wb.width <= 10_000 &&
+    wb.height >= 400 &&
+    wb.height <= 10_000
+  )
+    next.windowBounds = { width: wb.width, height: wb.height }
   if (typeof p.icons === 'object' && p.icons !== null && !Array.isArray(p.icons)) {
     const icons: Prefs['icons'] = { ...next.icons }
     for (const [id, pos] of Object.entries(p.icons))

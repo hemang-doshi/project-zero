@@ -69,7 +69,6 @@ describe('canonical route order', () => {
       'network',
       'flightRecorder',
       'airlock',
-      'zeroBot',
       'skillLab'
     ])
   })

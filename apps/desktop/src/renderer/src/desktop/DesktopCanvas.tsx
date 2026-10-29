@@ -28,6 +28,7 @@ import {
   useDesktopPrefs
 } from '../store/prefs'
 import { getSnapEntry, useWindows } from '../store/windows'
+import { useView } from '../store/view'
 
 export type DesktopCanvasProps = {
   open: string[]
@@ -51,6 +52,11 @@ const canvasBounds = (): CanvasBounds => ({
 })
 
 const openIcon = (icon: DesktopIcon): void => {
+  // Zero Bot is the main view, not a canvas window.
+  if (icon.kind === 'route' && icon.route === 'zeroBot') {
+    useView.getState().setView('zerobot')
+    return
+  }
   const prefs = useDesktopPrefs.getState()
   const windows = useWindows.getState()
   const bounds = canvasBounds()
@@ -58,7 +64,7 @@ const openIcon = (icon: DesktopIcon): void => {
     const initial =
       icon.route === 'network'
         ? networkInitialRect(bounds)
-        : icon.route === 'zeroBot' || icon.route === 'skillLab'
+        : icon.route === 'skillLab'
           ? workspaceInitialRect(bounds)
           : undefined
     windows.openRoute(icon.route, prefs.windows[icon.route] ?? initial)

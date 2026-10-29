@@ -3,16 +3,14 @@
 import type { ModelUpdate } from '../../main/cockpit-model'
 import type { OpName } from '../../shared/ipc'
 import type { AgentPush } from '../../main/agents-client'
+import type { MenuCommand } from '../../main/app-menu'
 
-export type { AgentPush }
+export type { AgentPush, MenuCommand }
 
 export type BridgePush = {
   harness: string
   event: { method: string; id?: unknown; params?: unknown }
 }
-
-export type MenuCommand =
-  'view:zerobot' | 'view:desktop' | 'new-thread' | 'toggle-inspector' | 'toggle-sidebar' | 'palette'
 
 declare global {
   interface Window {
