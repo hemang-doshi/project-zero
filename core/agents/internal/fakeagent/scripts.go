@@ -27,6 +27,7 @@ func init() {
 		"permission":  permission,
 		"plan_usage":  planUsage,
 		"crash":       crash,
+		"load_crash":  crash, // crash, advertising loadSession
 		"slow_cancel": slowCancel,
 		"huge":        huge,
 		"stall":       echo, // never reached: input stops after initialize

@@ -111,7 +111,7 @@ func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.Init
 	}
 	resp := acp.InitializeResponse{
 		ProtocolVersion:   acp.ProtocolVersionNumber,
-		AgentCapabilities: acp.AgentCapabilities{LoadSession: a.script == "load"},
+		AgentCapabilities: acp.AgentCapabilities{LoadSession: a.script == "load" || a.script == "load_crash"},
 		AgentInfo:         &acp.Implementation{Name: "zero-fake-agent", Version: "0.0.0"},
 	}
 	if a.script == "auth" {
