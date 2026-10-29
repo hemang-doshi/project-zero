@@ -30,6 +30,14 @@ import { searchSkillsCatalog, type CatalogSkill } from './skills-catalog'
 import { PromptGateway, type PromptRequest } from './prompt-gateway'
 import { dispatchProviderPrompt } from './provider-dispatch'
 import type { CockpitModel, ModelUpdate } from './cockpit-model'
+import {
+  AgentWatches,
+  agentCommand,
+  isAgentCommandOp,
+  listAgents,
+  listSessions,
+  sessionEvents
+} from './agents-client'
 
 export type PrefsStoreLike = {
   load(): Prefs
@@ -48,6 +56,7 @@ export type SocketDeps = {
   searchSkills?: (query: string) => Promise<CatalogSkill[]>
   providerDispatch?: (request: PromptRequest) => Promise<{ turnId: string }>
   openCodeDbPath?: string
+  agentWatches?: AgentWatches
 }
 
 const prefsDir = join(process.env.HOME ?? '', 'Library', 'Application Support', 'ProjectZero')
@@ -63,14 +72,33 @@ export function bridgePair(): BridgeDeps {
   return getBridges()
 }
 
+let activeWatches: AgentWatches | null = null
+
 export function registerIpcHandlers(deps: SocketDeps): void {
-  const invoke = createDispatch(deps)
+  activeWatches = deps.agentWatches ?? new AgentWatches(deps.socketPath)
+  const invoke = createDispatch({ ...deps, agentWatches: activeWatches })
   ipcMain.handle('zero:invoke', (_event, op: unknown, payload: unknown) => invoke(op, payload))
 }
 
 export function attachCockpitPush(model: CockpitModel, win: BrowserWindow): void {
   model.subscribe((u: ModelUpdate) => {
     if (!win.isDestroyed()) win.webContents.send('zero:cockpit', u)
+  })
+}
+
+// Streams started by agents.watch push on zero:agents; closing the window
+// stops every watch (and thereby every daemon connection).
+export function attachAgentsPush(
+  win: BrowserWindow,
+  watches: AgentWatches | null = activeWatches
+): void {
+  if (!watches) return
+  watches.setSink((m) => {
+    if (!win.isDestroyed()) win.webContents.send('zero:agents', m)
+  })
+  win.once('closed', () => {
+    watches.setSink(null)
+    watches.closeAll()
   })
 }
 
@@ -385,9 +413,86 @@ export function createDispatch(
       return { dataUrl: null }
     }
   }
+  const watches = deps.agentWatches ?? new AgentWatches(deps.socketPath)
+  const record = (payload: unknown): Record<string, unknown> => {
+    if (payload === undefined || payload === null) return {}
+    if (typeof payload !== 'object' || Array.isArray(payload))
+      throw new Error('Malformed agents payload')
+    return payload as Record<string, unknown>
+  }
+  const nonNegInt = (v: unknown, max = Number.MAX_SAFE_INTEGER): number | undefined => {
+    if (v === undefined) return undefined
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > max)
+      throw new Error('Malformed agents payload')
+    return v
+  }
+  const sessionId = (v: unknown): string => {
+    if (typeof v !== 'string' || v === '' || v.length > 200)
+      throw new Error('Malformed agents payload')
+    return v
+  }
+  const agentsOp = async (op: string, payload: unknown): Promise<unknown> => {
+    const p = record(payload)
+    switch (op) {
+      case 'agents.list':
+        return { agents: await listAgents(deps.socketPath) }
+      case 'agents.sessions': {
+        const { project, cursor } = p
+        if (
+          (project !== undefined && typeof project !== 'string') ||
+          (cursor !== undefined && typeof cursor !== 'string')
+        )
+          throw new Error('Malformed agents payload')
+        return listSessions(deps.socketPath, {
+          project: project as string | undefined,
+          cursor: cursor as string | undefined,
+          limit: nonNegInt(p.limit, 500)
+        })
+      }
+      case 'agents.events':
+        return {
+          events: await sessionEvents(
+            deps.socketPath,
+            sessionId(p.session),
+            nonNegInt(p.after) ?? 0,
+            nonNegInt(p.limit, 1000)
+          )
+        }
+      case 'agents.command': {
+        if (!isAgentCommandOp(p.op)) throw new Error('Unknown agent op')
+        const body = p.body === undefined ? {} : p.body
+        if (typeof body !== 'object' || body === null || Array.isArray(body))
+          throw new Error('Malformed agents payload')
+        if (p.id !== undefined && (typeof p.id !== 'string' || p.id === '' || p.id.length > 128))
+          throw new Error('Malformed agents payload')
+        return agentCommand(
+          deps.socketPath,
+          p.op,
+          body as Record<string, unknown>,
+          p.id as string | undefined
+        )
+      }
+      case 'agents.watch': {
+        const session = p.session === undefined ? undefined : sessionId(p.session)
+        return { watch: watches.watch(session, nonNegInt(p.after) ?? 0) }
+      }
+      default: {
+        // agents.unwatch
+        if (typeof p.watch !== 'string') throw new Error('Malformed agents payload')
+        return { stopped: watches.unwatch(p.watch) }
+      }
+    }
+  }
   return async (op: unknown, payload?: unknown): Promise<unknown> => {
     if (typeof op !== 'string' || !validateOp(op)) throw new Error('Unknown op')
     switch (op) {
+      case 'agents.list':
+      case 'agents.sessions':
+      case 'agents.events':
+      case 'agents.command':
+      case 'agents.watch':
+      case 'agents.unwatch':
+        return agentsOp(op, payload)
       case 'prefs.get':
         return deps.store.load()
       case 'prefs.set': {

@@ -21,6 +21,12 @@ describe('validateOp', () => {
   it('exposes exactly the planned op set', () => {
     expect(Object.keys(OPS).sort()).toEqual(
       [
+        'agents.command',
+        'agents.events',
+        'agents.list',
+        'agents.sessions',
+        'agents.unwatch',
+        'agents.watch',
         'artwork.fetch',
         'codex.connect',
         'codex.disconnect',

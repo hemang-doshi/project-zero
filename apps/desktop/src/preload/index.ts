@@ -7,9 +7,9 @@ import { contextBridge, ipcRenderer } from 'electron'
 const zero = {
   invoke: (op: string, payload?: unknown): Promise<unknown> =>
     ipcRenderer.invoke('zero:invoke', op, payload),
-  subscribe: (channel: 'cockpit' | 'bridge', cb: (u: unknown) => void): (() => void) => {
+  subscribe: (channel: 'cockpit' | 'bridge' | 'agents', cb: (u: unknown) => void): (() => void) => {
     const h = (_: unknown, u: unknown): void => cb(u)
-    const on = channel === 'bridge' ? 'zero:bridge' : 'zero:cockpit'
+    const on = `zero:${channel}`
     ipcRenderer.on(on, h)
     return () => ipcRenderer.removeListener(on, h)
   }

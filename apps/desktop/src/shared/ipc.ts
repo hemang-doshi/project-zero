@@ -28,8 +28,32 @@ export const OPS = {
   'wallpaper.pick': true,
   'telemetry.sample': true,
   'artwork.fetch': true,
-  'devices.list': true
+  'devices.list': true,
+  'agents.list': true,
+  'agents.sessions': true,
+  'agents.events': true,
+  'agents.command': true,
+  'agents.watch': true,
+  'agents.unwatch': true
 } as const
+
+// Daemon agent-layer command ops (spec section 3); main rejects the rest.
+export const AGENT_COMMAND_OPS = [
+  'agent.session.new',
+  'agent.prompt',
+  'agent.hold.answer',
+  'agent.cancel',
+  'agent.permission.answer',
+  'agent.config.set',
+  'agent.session.rename',
+  'agent.session.delete',
+  'agent.login'
+] as const
+export type AgentsSessionsPayload = { project?: string; limit?: number; cursor?: string }
+export type AgentsEventsPayload = { session: string; after?: number; limit?: number }
+export type AgentsCommandPayload = { op: string; body?: Record<string, unknown>; id?: string }
+export type AgentsWatchPayload = { session?: string; after?: number }
+export type AgentsUnwatchPayload = { watch: string }
 
 export type OpName = keyof typeof OPS
 export const validateOp = (op: string): op is OpName => Object.hasOwn(OPS, op)

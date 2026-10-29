@@ -3,7 +3,8 @@ import * as fs from 'node:fs'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import type { BridgeDeps, HarnessId, RpcEvent } from './bridges'
-import { attachBridgePush, createDispatch, type SocketDeps } from './ipc'
+import { attachAgentsPush, attachBridgePush, createDispatch, type SocketDeps } from './ipc'
+import { AgentWatches, type AgentEvent, type AgentStreamFns } from './agents-client'
 import { defaultPrefs, type Prefs } from './prefs'
 import { PrefsStore } from './prefs'
 import type { DevicesListResult, TelemetrySample } from '../shared/ipc'
@@ -833,5 +834,71 @@ describe('attachBridgePush', () => {
     attachBridgePush(fakePair(codex, fakeBridge('live')), win as never)
     codex.events[0]({ method: 'x' })
     expect(pushes).toHaveLength(0)
+  })
+})
+
+describe('agents ops', () => {
+  const event: AgentEvent = { session: 's1', seq: 1, kind: 'agent', time: 't', data: {} }
+  function fakeFns(): {
+    fns: AgentStreamFns
+    emits: Array<(e: AgentEvent) => void>
+    stops: number[]
+  } {
+    const emits: Array<(e: AgentEvent) => void> = []
+    const stops: number[] = []
+    const fns = {
+      streamSession: (_s: string, _id: string, _a: number, cb: (e: AgentEvent) => void) => {
+        emits.push(cb)
+        return () => stops.push(emits.length)
+      },
+      streamSessionList: () => () => stops.push(-1)
+    } as unknown as AgentStreamFns
+    return { fns, emits, stops }
+  }
+
+  it('agents.command rejects ops outside allowlist', async () => {
+    const d = deps()
+    const invoke = createDispatch(d)
+    await expect(invoke('agents.command', { op: 'cockpit.reset' })).rejects.toThrow(
+      'Unknown agent op'
+    )
+    await expect(invoke('agents.command', { op: 'agent.prompt\n' })).rejects.toThrow(
+      'Unknown agent op'
+    )
+    await expect(invoke('agents.command', {})).rejects.toThrow('Unknown agent op')
+    expect(d.postCommand).not.toHaveBeenCalled()
+  })
+
+  it('agents.watch pushes zero:agents events', async () => {
+    const { fns, emits, stops } = fakeFns()
+    const watches = new AgentWatches('/tmp/none.sock', fns)
+    const send = vi.fn()
+    let onClosed = (): void => {}
+    const win = {
+      isDestroyed: () => false,
+      webContents: { send },
+      once: (_n: string, cb: () => void) => (onClosed = cb)
+    }
+    attachAgentsPush(win as never, watches)
+    const d = deps()
+    d.agentWatches = watches
+    const invoke = createDispatch(d)
+    const { watch } = (await invoke('agents.watch', { session: 's1', after: 0 })) as {
+      watch: string
+    }
+    emits[0](event)
+    expect(send).toHaveBeenCalledWith('zero:agents', { type: 'event', watch, event })
+    await expect(invoke('agents.unwatch', { watch })).resolves.toEqual({ stopped: true })
+    expect(stops).toEqual([1])
+    const second = (await invoke('agents.watch', { session: 's1' })) as { watch: string }
+    onClosed() // window closes -> all watches stop
+    expect(stops).toEqual([1, 2])
+    await expect(invoke('agents.unwatch', second)).resolves.toEqual({ stopped: false })
+  })
+
+  it('agents.events validates the session id', async () => {
+    await expect(createDispatch(deps())('agents.events', { after: 1 })).rejects.toThrow(
+      'Malformed agents payload'
+    )
   })
 })
