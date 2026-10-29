@@ -17,4 +17,10 @@ class InstallClaudeAcpTest(unittest.TestCase):
   s=importlib.util.spec_from_file_location('i',T);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
   self.assertTrue(m.is_pinned('claude-agent-acp 0.99.0\n'));self.assertTrue(m.is_pinned('0.99.0'))
   self.assertFalse(m.is_pinned('0.99.01'));self.assertFalse(m.is_pinned('10.99.0'));self.assertFalse(m.is_pinned('0.98.0'))
+ def test_version_check_times_out(self):
+  s=importlib.util.spec_from_file_location('i',T);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+  self.assertEqual(m.VERSION_TIMEOUT,10);m.VERSION_TIMEOUT=0.5
+  with tempfile.TemporaryDirectory() as d:
+   b=Path(d)/'claude-agent-acp';b.write_text('#!/bin/sh\nexec sleep 30\n');b.chmod(0o700)
+   import time;t=time.monotonic();self.assertFalse(m.installed(b));self.assertLess(time.monotonic()-t,5)
 if __name__=='__main__':unittest.main()

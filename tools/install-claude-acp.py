@@ -8,13 +8,15 @@ from pathlib import Path
 
 VERSION="0.99.0"
 PACKAGE=f"@agentclientprotocol/claude-agent-acp@{VERSION}"
+VERSION_TIMEOUT=10 # seconds; a hung --version is not installed
 
 def is_pinned(out):
     return re.search(r"(?<![\w.])"+re.escape(VERSION)+r"(?![\w.])",out) is not None
 
 def installed(binary):
     if not binary.exists():return False
-    r=subprocess.run([str(binary),"--version"],capture_output=True,text=True)
+    try:r=subprocess.run([str(binary),"--version"],capture_output=True,text=True,timeout=VERSION_TIMEOUT)
+    except subprocess.TimeoutExpired:return False
     return r.returncode==0 and is_pinned(r.stdout)
 
 def main():
