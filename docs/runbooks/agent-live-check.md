@@ -70,6 +70,18 @@ The permission event's fields: `data.request` is the request id `R`; `data.optio
 
 Expect the turn to end as cancelled and the session to return to idle.
 
+## 9. In the app (after steps 3-8 pass over the socket)
+
+With `make dev-daemon` running, start the app with `cd apps/desktop && npm run dev`. It opens on Zero Bot, and the session created in step 5 appears in the sidebar under `project-zero`.
+
+- Send a message from the composer (Enter). Expect streamed text, tool cards, and Stop in place of Send while the turn runs.
+- Ask for `go version`: expect an amber permission card with Allow once / Always allow / Reject. Enter answers the primary option, Esc rejects.
+- Paste a fake secret (`AKIA` + 16 characters, not a real key): expect the "Possible secret in your message" card with Send once / Edit / Cancel.
+- ⌘I opens the inspector, ⌘K the palette, ⌘2 switches to the Desktop view and ⌘1 back.
+- Stop the daemon: expect the single "Can't reach the Zero daemon" banner with Retry and a disabled composer; restart it and Retry reconnects.
+
+Record these as UI observations, separate from the socket results.
+
 ## Record
 
 For each of steps 3-8: pass/fail, the command id, event `seq` range, and any `reason`/error text. Report as "live check (real adapter)", separate from the fake-agent test results. Do not paste credentials or login URLs/tokens.
