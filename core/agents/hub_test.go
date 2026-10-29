@@ -356,7 +356,7 @@ func TestRememberWritesGrant(t *testing.T) {
 	_, err := e.exec("agent.permission.answer", map[string]any{"session": id, "request": p.Request, "option": "nope"})
 	wantErr(t, err, "VALIDATION:")
 	e.must("agent.permission.answer", map[string]any{"session": id, "request": p.Request, "option": "allow_always", "remember": "project"})
-	e.waitEvent(id, KindAgent, has("selected:allow_always"))
+	e.waitEvent(id, KindAgent, has(`"selected:allow"`))
 	e.waitEvent(id, KindTurnEnd, nil)
 	e.rt.mu.Lock()
 	puts := e.rt.puts
@@ -365,7 +365,7 @@ func TestRememberWritesGrant(t *testing.T) {
 		t.Fatalf("puts = %+v", puts)
 	}
 	ans := decode[PermissionAnswerData](t, e.waitEvent(id, KindPermissionAnswer, nil))
-	if ans.By != "user" || ans.Option != "allow_always" {
+	if ans.By != "user" || ans.Option != "allow" {
 		t.Fatalf("answer = %+v", ans)
 	}
 }
@@ -805,4 +805,64 @@ func TestHasSession(t *testing.T) {
 	if ok, err := e.h.HasSession(context.Background(), "missing"); ok || err != nil {
 		t.Fatalf("%v %v", ok, err)
 	}
+}
+
+// alwaysAnswer answers the fake's request with option and returns the agent's
+// selection text and the grants written.
+func alwaysAnswer(t *testing.T, option string) (string, []runtime.Grant) {
+	e := newHubEnv(t, "permission")
+	id := e.newSession()
+	e.must("agent.prompt", map[string]any{"session": id, "text": "run tests"})
+	p := decode[PermissionData](t, e.waitEvent(id, KindPermission, nil))
+	e.waitStatus(id, "waiting")
+	e.must("agent.permission.answer", map[string]any{"session": id, "request": p.Request, "option": option})
+	e.waitEvent(id, KindTurnEnd, nil)
+	var sel string
+	for _, ev := range e.events(id) {
+		if ev.Kind == KindAgent {
+			sel = decode[AgentData](t, ev).Text
+		}
+	}
+	e.rt.mu.Lock()
+	defer e.rt.mu.Unlock()
+	return sel, append([]runtime.Grant(nil), e.rt.puts...)
+}
+
+func TestAllowAlwaysSendsAllowOnceAndWritesGrant(t *testing.T) {
+	sel, puts := alwaysAnswer(t, "allow_always")
+	if sel != "selected:allow" {
+		t.Fatalf("agent got %q", sel)
+	}
+	if len(puts) != 1 || puts[0].Target != "p1:go test" || puts[0].State != "ALWAYS_ALLOWED" {
+		t.Fatalf("puts = %+v", puts)
+	}
+}
+
+func TestRejectAlwaysSendsRejectOnceAndWritesDenied(t *testing.T) {
+	sel, puts := alwaysAnswer(t, "reject_always")
+	if sel != "selected:reject" {
+		t.Fatalf("agent got %q", sel)
+	}
+	if len(puts) != 1 || puts[0].Target != "p1:go test" || puts[0].State != "DENIED" {
+		t.Fatalf("puts = %+v", puts)
+	}
+}
+
+func TestGrantNeverAnswersAfterCancel(t *testing.T) {
+	e := newHubEnv(t, "slow_cancel")
+	e.rt.grants = []runtime.Grant{{Capability: "agent.tool.execute", Target: "p1:go test", State: "ALWAYS_ALLOWED"}}
+	id := e.newSession()
+	e.must("agent.prompt", map[string]any{"session": id, "text": "wait"})
+	e.waitStatus(id, "running")
+	e.must("agent.cancel", map[string]any{"session": id})
+	opt, cancelled := e.h.permission(context.Background(), "fake", "sess-1", PermissionRequest{ID: "r1", ToolKind: "execute",
+		Command: "go test ./...", Options: []PermissionOption{{ID: "allow", Kind: "allow_once"}}})
+	if !cancelled || opt != "" {
+		t.Fatalf("answered %q after cancel", opt)
+	}
+	ans := decode[PermissionAnswerData](t, e.waitEvent(id, KindPermissionAnswer, nil))
+	if ans.Option != "cancelled" || ans.By == "grant" {
+		t.Fatalf("answer = %+v", ans)
+	}
+	close(e.release)
 }

@@ -65,6 +65,13 @@ func (h *Hub) permission(ctx context.Context, adapter string, aid AgentSessionID
 	if _, err := h.store.Append(id, KindPermission, PermissionData{Request: req.ID, ToolCallID: req.ToolCallID, Title: req.Title, Options: req.Options}); err != nil {
 		return "", true
 	}
+	h.mu.Lock()
+	open := (l.status == "running" || l.status == "waiting") && !l.cancel
+	h.mu.Unlock()
+	if !open { // after agent.cancel or outside a turn no grant may answer
+		h.resolve(l, &pending{req: req, ch: make(chan string, 1)}, "", "agent", "zerod")
+		return "", true
+	}
 	if project, root := h.projectRoot(ctx, id); root != "" {
 		if capability, _, ok := Pattern(req, root); ok {
 			if grants, err := h.rt.OwnerGrants(ctx, capability, project+":"); err == nil {
@@ -154,16 +161,31 @@ func (h *Hub) permissionAnswer(ctx context.Context, principal string, body []byt
 	if kind == "" {
 		return nil, errors.New("VALIDATION: unknown option")
 	}
+	// Zero never sends an *_always option: its own grant records "always" and
+	// the agent gets the matching once option.
+	send, remember := b.Option, b.Remember == "project"
+	switch kind {
+	case "allow_always":
+		if send = firstOption(p.req.Options, "allow_once"); send == "" {
+			return nil, errors.New("VALIDATION: agent offers no allow_once option")
+		}
+	case "reject_always":
+		if o := firstOption(p.req.Options, "reject_once"); o != "" {
+			send = o
+		}
+	}
 	var capability, target, state string
-	if b.Remember == "project" {
+	if remember || strings.HasSuffix(kind, "_always") {
 		project, root := h.projectRoot(ctx, b.Session)
 		c, pattern, ok := Pattern(p.req, root)
-		if root == "" || !ok {
+		switch {
+		case root != "" && ok:
+			capability, target, state = c, project+":"+pattern, "DENIED"
+			if strings.HasPrefix(kind, "allow") {
+				state = "ALWAYS_ALLOWED"
+			}
+		case remember:
 			return nil, errors.New("VALIDATION: request is not grantable")
-		}
-		capability, target, state = c, project+":"+pattern, "DENIED"
-		if strings.HasPrefix(kind, "allow") {
-			state = "ALWAYS_ALLOWED"
 		}
 	}
 	h.mu.Lock()
@@ -181,7 +203,7 @@ func (h *Hub) permissionAnswer(ctx context.Context, principal string, body []byt
 		// write applies the choice once and reports the failure.
 		grantErr = specErr(h.rt.PutOwnerGrant(ctx, capability, target, state, b.Request), "CONFLICT: grant store unavailable")
 	}
-	h.resolve(l, p, b.Option, "user", principal)
+	h.resolve(l, p, send, "user", principal)
 	if grantErr != nil {
 		return nil, grantErr
 	}
