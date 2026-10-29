@@ -137,7 +137,7 @@ A new `tokens.css` defines CSS custom properties. Both themes follow `prefers-co
 | raised (composer, popover) | #2A2A2D | #FFFFFF |
 | text-primary | #ECECEE | #1D1D1F |
 | text-secondary | #B4B4BA | #4A4A50 |
-| text-muted | #8A8A92 | #6E6E74 |
+| text-muted | #92929A | #6E6E74 |
 | divider | #333337 | #E5E5EA |
 | fill (chip, input) | #2F2F33 | #EDEDF0 |
 | selection | #36363B | #E3E3E8 |
@@ -146,7 +146,7 @@ A new `tokens.css` defines CSS custom properties. Both themes follow `prefers-co
 | success / danger / warning | #4CC38A / #FF6B5E / #F5B83D | #157A3C / #C13527 / #8F5E00 |
 
 Contrast was measured for these values on 2026-10-29 (WCAG 2.2):
-- text-secondary is at least 7.5:1 on bg and surface in both themes, and text-muted at least 4.5:1.
+- text-secondary is at least 7.5:1 on bg and surface in both themes, and text-muted at least 4.5:1 on bg, surface and raised (dark text-muted was #8A8A92, which measured 4.18:1 on raised; corrected to #92929A during implementation).
 - Accent and state colours are at least 4.5:1 as text on bg and surface.
 - on-accent is at least 5:1 on the accent fill.
 

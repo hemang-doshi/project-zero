@@ -1,4 +1,6 @@
 @import './theme.css';
+@import './zerobot/tokens.css';
+@import './zerobot/zero-bot.css';
 
 *,
 *::before,
