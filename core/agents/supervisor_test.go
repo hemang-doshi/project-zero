@@ -284,3 +284,29 @@ func TestStatesReportsNotInstalled(t *testing.T) {
 		t.Fatalf("exe: %+v", st)
 	}
 }
+
+func TestNotInstalledClearsWhenCommandAppears(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent")
+	cfg := fakeAgentCommand(t, "echo")
+	target := cfg.Command
+	cfg.Command = path
+	s := newTestSupervisor(t, "a", cfg, &sleeps{})
+	if _, err := s.Get(context.Background(), "a"); err == nil {
+		t.Fatal("Get succeeded without a command")
+	}
+	if st := state(t, s, "a"); st.Status != StatusFailed || st.Reason != "not installed" {
+		t.Fatalf("missing: %+v", st)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	if st := state(t, s, "a"); st.Status != StatusStopped || st.Reason != "" {
+		t.Fatalf("installed: %+v", st)
+	}
+	if _, err := s.Get(context.Background(), "a"); err != nil {
+		t.Fatalf("Get after install: %v", err)
+	}
+	if st := state(t, s, "a"); st.Status != StatusReady {
+		t.Fatalf("started: %+v", st)
+	}
+}

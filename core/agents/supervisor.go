@@ -101,8 +101,11 @@ func (s *Supervisor) States() []AdapterState {
 	out := make([]AdapterState, 0, len(s.entries))
 	for _, e := range s.entries {
 		st := e.state
-		if !installed(s.adapterCfg[e.name].Command) {
+		switch ok := installed(s.adapterCfg[e.name].Command); {
+		case !ok:
 			st.Status, st.Reason = StatusFailed, reasonMissing
+		case st.Status == StatusFailed && st.Reason == reasonMissing:
+			st.Status, st.Reason = StatusStopped, "" // installed since; the next Get starts it
 		}
 		out = append(out, st)
 	}
@@ -129,6 +132,8 @@ func (s *Supervisor) Get(ctx context.Context, name string) (Adapter, error) {
 		a := e.adapter
 		s.mu.Unlock()
 		return a, nil
+	case e.state.Status == StatusFailed && e.state.Reason == reasonMissing && installed(s.adapterCfg[name].Command):
+		// "not installed" is never sticky; crash give-ups stay until Retry.
 	case e.state.Status == StatusFailed:
 		reason := e.state.Reason
 		s.mu.Unlock()
