@@ -35,6 +35,7 @@ func init() {
 		"huge":        huge,
 		"stall":       echo, // never reached: input stops after initialize
 		"spawn_child": spawnChild,
+		"slow_init":   echo, // initialize takes 3 s
 	}
 }
 

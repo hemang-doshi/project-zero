@@ -113,6 +113,9 @@ func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.Init
 	if a.script == "stall" {
 		close(a.stalled)
 	}
+	if a.script == "slow_init" {
+		time.Sleep(3 * time.Second)
+	}
 	resp := acp.InitializeResponse{
 		ProtocolVersion:   acp.ProtocolVersionNumber,
 		AgentCapabilities: acp.AgentCapabilities{LoadSession: a.script == "load" || a.script == "load_crash"},

@@ -310,3 +310,18 @@ func TestNotInstalledClearsWhenCommandAppears(t *testing.T) {
 		t.Fatalf("started: %+v", st)
 	}
 }
+
+func TestSupervisorCallerCancelIsNotACrash(t *testing.T) {
+	s := newTestSupervisor(t, "a", fakeAgentCommand(t, "slow_init"), &sleeps{})
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := s.Get(ctx, "a"); err == nil {
+		t.Fatal("Get succeeded past its deadline")
+	}
+	s.mu.Lock()
+	n := len(s.entries["a"].crashes)
+	s.mu.Unlock()
+	if st := state(t, s, "a"); n != 0 || st.Status != StatusStopped {
+		t.Fatalf("crashes = %d, state = %+v", n, st)
+	}
+}

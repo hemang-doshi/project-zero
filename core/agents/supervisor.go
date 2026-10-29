@@ -147,7 +147,14 @@ func (s *Supervisor) Get(ctx context.Context, name string) (Adapter, error) {
 	if err == nil {
 		return a, nil
 	}
-	if !s.markedFailed(e) { // a missing command is not a crash
+	switch {
+	case ctx.Err() != nil: // the caller gave up (cancelled or past its deadline): not a crash
+		s.mu.Lock()
+		if e.state.Status == StatusStarting {
+			e.state.Status, e.state.Reason = StatusStopped, ""
+		}
+		s.mu.Unlock()
+	case !s.markedFailed(e): // a missing command is not a crash
 		s.recordCrash(e)
 	}
 	return nil, err

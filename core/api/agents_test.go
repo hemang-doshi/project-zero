@@ -36,6 +36,16 @@ type agentEnv struct {
 // started: every test path stays on the hub's no-agent operations.
 func agentServer(t *testing.T, withHub bool) *agentEnv {
 	t.Helper()
+	if !withHub {
+		return agentServerWith(t, nil)
+	}
+	return agentServerWith(t, &agents.Config{Adapters: map[string]agents.AdapterConfig{"fake": {Command: "/nonexistent/fake-agent"}},
+		Routes: map[string]agents.Route{"code": {Adapter: "fake"}}})
+}
+
+// agentServerWith serves the socket with a hub over cfg, or without a hub when cfg is nil.
+func agentServerWith(t *testing.T, cfg *agents.Config) *agentEnv {
+	t.Helper()
 	dir, err := os.MkdirTemp("/tmp", "zero-agents-")
 	if err != nil {
 		t.Fatal(err)
@@ -55,12 +65,10 @@ func agentServer(t *testing.T, withHub bool) *agentEnv {
 		t.Fatal(err)
 	}
 	var hub *agents.Hub
-	if withHub {
+	if cfg != nil {
 		lim := agents.DefaultLimits
 		lim.FlushEvery = 20 * time.Millisecond
-		cfg := agents.Config{Adapters: map[string]agents.AdapterConfig{"fake": {Command: "/nonexistent/fake-agent"}},
-			Routes: map[string]agents.Route{"code": {Adapter: "fake"}}}
-		hub = agents.NewHub(r.DB(), lim, cfg, r, time.Now, nil)
+		hub = agents.NewHub(r.DB(), lim, *cfg, r, time.Now, nil)
 		if err = hub.Start(ctx); err != nil {
 			t.Fatal(err)
 		}
@@ -483,5 +491,30 @@ func TestShutdownEndsStreams(t *testing.T) {
 	defer cancel()
 	if err := e.server.Shutdown(ctx); err != nil {
 		t.Fatalf("shutdown: %v", err)
+	}
+}
+
+// TestSlowCommandOutlivesServerTimeouts: a command slower than the server's
+// read/write timeouts (here an adapter that never answers initialize and exits
+// after 1 s) still gets its response.
+func TestSlowCommandOutlivesServerTimeouts(t *testing.T) {
+	old := serverTimeout
+	serverTimeout = 200 * time.Millisecond
+	t.Cleanup(func() { serverTimeout = old })
+	script := filepath.Join(t.TempDir(), "slow-agent")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\nsleep 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	e := agentServerWith(t, &agents.Config{Adapters: map[string]agents.AdapterConfig{"fake": {Command: script}},
+		Routes: map[string]agents.Route{"code": {Adapter: "fake"}}})
+	s := e.newSession(t, "c1")
+	start := time.Now()
+	code, out := e.command(t, "c2", "agent.prompt", map[string]any{"session": s, "text": "hi"})
+	if code != 400 || !strings.HasPrefix(fmt.Sprint(out["error"]), "VALIDATION: adapter fake unavailable") {
+		t.Fatalf("%d %v", code, out)
+	}
+	// The request context must not end at the read timeout either.
+	if d := time.Since(start); d < 900*time.Millisecond {
+		t.Fatalf("command ended after %v, before the adapter exited", d)
 	}
 }

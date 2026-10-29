@@ -19,6 +19,8 @@ const (
 	agentBodyLimit = 64 << 20
 	agentPageMax   = 1000 // rows per events page and per stream backfill query
 	sessionPageMax = 500
+	commandTimeout = 2 * time.Minute
+	loginTimeout   = 10 * time.Minute
 )
 
 // agentRequest is runtime.Request without dry_run: agent ops have no dry run.
@@ -163,6 +165,13 @@ func registerAgents(mux *http.ServeMux, r *runtime.Runtime, hub *agents.Hub, str
 			fail(w, fmt.Errorf("VALIDATION: unknown op %s", v.Op))
 			return
 		}
+		// Commands are synchronous and may start an agent or wait on a login:
+		// extend past the server's write timeout.
+		d := commandTimeout
+		if v.Op == "agent.login" {
+			d = loginTimeout
+		}
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(d))
 		request := runtime.Request{ID: v.ID, Op: v.Op, Body: v.Body}
 		out, err := r.Idempotent(q.Context(), "owner", request, func() (runtime.Response, error) {
 			data, err := hub.Execute(q.Context(), "owner", v.Op, v.Body)

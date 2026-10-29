@@ -375,7 +375,7 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, hub *agents.Hub, path st
 		}
 		reply(w, map[string]any{"certificate": cert, "ca": ca.Cert, "node": b.Node})
 	})
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: serverTimeout, WriteTimeout: serverTimeout, IdleTimeout: 30 * time.Second}
 	srv.RegisterOnShutdown(endStreams)
 	go func() {
 		<-ctx.Done()
@@ -390,6 +390,10 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, hub *agents.Hub, path st
 	go srv.Serve(&ownerListener{l})
 	return srv, nil
 }
+
+// serverTimeout is the default read and write timeout; slow agent commands
+// extend their own deadlines.
+var serverTimeout = 10 * time.Second
 
 // ShutdownGrace bounds how long a cancelled server waits for in-flight requests.
 const ShutdownGrace = 3 * time.Second
