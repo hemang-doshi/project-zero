@@ -31,7 +31,7 @@ export const rerender = (m: Mounted, el: ReactElement): void => act(() => m.root
 export function byRole(container: ParentNode, role: string, name?: string | RegExp): HTMLElement[] {
   const implicit: Record<string, string> = {
     button: 'button, [role=button]',
-    textbox: 'textarea, input[type=text], [role=textbox]'
+    textbox: 'textarea, input:not([type]), input[type=text], [role=textbox]'
   }
   return [...container.querySelectorAll<HTMLElement>(implicit[role] ?? `[role=${role}]`)].filter(
     (el) => {
