@@ -108,6 +108,13 @@ export function Transcript(p: TranscriptProps): React.JSX.Element {
                   <PermissionCard
                     item={item}
                     active={item === activePermission}
+                    showPreview={
+                      !(
+                        prev &&
+                        (prev.type === 'exec' || prev.type === 'diff' || prev.type === 'tool') &&
+                        prev.toolCallId === item.toolCallId
+                      )
+                    }
                     onAnswer={p.onPermission}
                   />
                 ) : item.type === 'hold' ? (

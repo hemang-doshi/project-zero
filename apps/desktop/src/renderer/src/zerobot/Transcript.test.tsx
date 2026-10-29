@@ -151,6 +151,26 @@ describe('Transcript', () => {
     expect(p.onPermission).toHaveBeenLastCalledWith('r1', 'o2', 'project')
   })
 
+  it('does not repeat the command in the card when its tool card is right above', () => {
+    const exec: TranscriptItem = {
+      id: 'x1',
+      type: 'exec',
+      toolCallId: 't1',
+      command: 'go test ./...',
+      output: '',
+      status: 'pending',
+      truncated: false
+    }
+    const item = permission({
+      toolCallId: 't1',
+      preview: { kind: 'command', text: 'go test ./...' }
+    })
+    const m = mount(<Transcript {...base([exec, item])} />)
+    expect(m.container.textContent?.match(/go test \.\/\.\.\./g)).toHaveLength(1)
+    const alone = mount(<Transcript {...base([item])} />)
+    expect(alone.container.textContent).toContain('go test ./...')
+  })
+
   it('does not steal Enter from a text field', () => {
     const p = base([permission()])
     mount(<Transcript {...p} />)

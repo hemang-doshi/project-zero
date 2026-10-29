@@ -11,6 +11,8 @@ const isEditable = (t: EventTarget | null): boolean =>
 export function PermissionCard(p: {
   item: Permission
   active: boolean
+  /** False when the tool card it asks about is already on screen right above. */
+  showPreview?: boolean
   onAnswer: (request: string, option: string, remember?: 'project') => void
 }): React.JSX.Element {
   const { item } = p
@@ -47,7 +49,9 @@ export function PermissionCard(p: {
   return (
     <div className="zb-card zb-card--permission" role="group" aria-label="Permission request">
       <div className="zb-card-head">{item.title || 'Permission requested'}</div>
-      {item.preview ? <pre className="zb-card-pre">{item.preview.text}</pre> : null}
+      {item.preview && p.showPreview !== false ? (
+        <pre className="zb-card-pre">{item.preview.text}</pre>
+      ) : null}
       <div className="zb-card-actions">
         {item.options.map((o) => (
           <button
