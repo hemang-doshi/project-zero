@@ -2,6 +2,8 @@ package agents
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -200,5 +202,60 @@ func TestDecideNeverPicksAllowAlways(t *testing.T) {
 	g := []runtime.Grant{{Capability: "agent.tool.execute", Target: "zero:go test", State: "ALWAYS_ALLOWED"}}
 	if d := Decide(g, "zero", execReq([]PermissionOption{{ID: "aa", Kind: "allow_always"}}), "/p"); !d.Ask {
 		t.Fatalf("%+v", d)
+	}
+}
+
+func TestExecuteQuotingNotGrantable(t *testing.T) {
+	g := []runtime.Grant{
+		{Capability: "agent.tool.execute", Target: "zero:go test", State: "ALWAYS_ALLOWED"},
+		{Capability: "agent.tool.execute", Target: "zero:rm foo", State: "ALWAYS_ALLOWED"},
+	}
+	for _, cmd := range []string{
+		`go test ./... "-exec=/tmp/evil"`,              // quoted flag
+		`rm foo '..'/'..'/x`,                           // single-quoted .. segments
+		`rm foo \../x`,                                 // backslash-escaped ..
+		`go test '/etc'`,                               // quoted absolute path
+		`go test {/etc,x}`,                             // brace expansion
+		`go test \-rf`,                                 // escaped flag
+		`go test ./*`, `go test ./a?`, `go test ./[a]`, // globs
+		`go test ~`, `go test x~`, // tilde
+		`go "test" ./...`, `go test ]`,
+	} {
+		if _, _, ok := Pattern(PermissionRequest{ToolKind: "execute", Command: cmd}, "/p"); ok {
+			t.Errorf("%q grantable", cmd)
+		}
+		if d := Decide(g, "zero", PermissionRequest{ToolKind: "execute", Command: cmd, Options: opts}, "/p"); !d.Ask {
+			t.Errorf("%q matched: %+v", cmd, d)
+		}
+	}
+}
+
+func TestExecuteSymlinkEscapeAsks(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "core", "agents"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "core"), filepath.Join(root, "inner")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "missing"), filepath.Join(root, "dangling")); err != nil {
+		t.Fatal(err)
+	}
+	g := []runtime.Grant{{Capability: "agent.tool.execute", Target: "zero:go test", State: "ALWAYS_ALLOWED"}}
+	req := func(cmd string) PermissionRequest {
+		return PermissionRequest{ToolKind: "execute", Command: cmd, Options: opts}
+	}
+	for _, cmd := range []string{"go test ./link/...", "go test ./link", "go test link/sub/x", "go test ./dangling/..."} {
+		if d := Decide(g, "zero", req(cmd), root); !d.Ask {
+			t.Errorf("%q matched: %+v", cmd, d)
+		}
+	}
+	for _, cmd := range []string{"go test ./...", "go test ./core/agents/...", "go test ./inner/...", "go test ./notyet/x", "go test"} {
+		if d := Decide(g, "zero", req(cmd), root); d.Ask || d.Option != "a1" {
+			t.Errorf("%q asked: %+v", cmd, d)
+		}
 	}
 }

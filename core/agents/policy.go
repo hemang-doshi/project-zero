@@ -1,6 +1,9 @@
 package agents
 
 import (
+	"errors"
+	"io/fs"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -43,7 +46,9 @@ func escapeGlob(s string) string {
 
 // commandPattern returns "" for commands that must always be asked about.
 func commandPattern(cmd string) string {
-	if strings.ContainsAny(cmd, ";&|$`><()\n\r") {
+	// Quotes, escapes, braces, globs and tildes are expanded by the shell, so the
+	// tokens a grant sees would not be the ones that run.
+	if strings.ContainsAny(cmd, ";&|$`><()\n\r'\"\\{}*?[]~") {
 		return ""
 	}
 	toks := strings.Fields(cmd)
@@ -98,6 +103,11 @@ func Decide(grants []runtime.Grant, project string, req PermissionRequest, root 
 	var rels []string
 	if capability != "agent.tool.execute" {
 		rels, _ = relPaths(req.Paths, root)
+		for _, p := range req.Paths {
+			if !resolveInside(root, p) {
+				return Decision{Ask: true}
+			}
+		}
 	} else if !argsInside(strings.Fields(req.Command)[len(strings.Fields(pattern)):], root) {
 		return Decision{Ask: true}
 	}
@@ -137,11 +147,42 @@ func Decide(grants []runtime.Grant, project string, req PermissionRequest, root 
 func argsInside(args []string, root string) bool {
 	for _, a := range args {
 		if strings.HasPrefix(a, "-") || strings.HasPrefix(a, "/") || strings.Contains(a, "~") ||
-			slices.Contains(strings.Split(a, "/"), "..") || !within(filepath.Join(root, a), filepath.Clean(root)) {
+			slices.Contains(strings.Split(a, "/"), "..") || !resolveInside(root, filepath.Join(root, a)) {
 			return false
 		}
 	}
 	return true
+}
+
+// resolveInside reports whether abs stays inside root once symlinks are
+// followed. The longest existing prefix is resolved and the not-yet-existing
+// tail re-appended; a dangling symlink counts as escaping.
+func resolveInside(root, abs string) bool {
+	realRoot, err := filepath.EvalSymlinks(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return within(filepath.Clean(abs), filepath.Clean(root)) // no root on disk, so no symlinks to follow
+	}
+	if err != nil {
+		return false
+	}
+	cur, tail := filepath.Clean(abs), []string(nil)
+	for {
+		if _, err := os.Lstat(cur); err == nil {
+			real, err := filepath.EvalSymlinks(cur)
+			if err != nil {
+				return false
+			}
+			return within(filepath.Join(append([]string{real}, tail...)...), realRoot)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return false
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return false
+		}
+		tail = append([]string{filepath.Base(cur)}, tail...)
+		cur = parent
+	}
 }
 
 func matches(capability, grantPattern, pattern string, rels []string) bool {
