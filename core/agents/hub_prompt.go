@@ -274,10 +274,13 @@ func (h *Hub) dispatch(ctx context.Context, principal string, l *live, rec Sessi
 // stored session when the adapter supports it, or creating a fresh one.
 func (h *Hub) bindAgent(ctx context.Context, l *live, rec SessionRecord, ad Adapter) (AgentSessionID, string, error) {
 	h.mu.Lock()
-	aid := l.agent
+	aid, bound := l.agent, l.bound
 	h.mu.Unlock()
-	if aid != "" {
+	if aid != "" && bound == ad {
 		return aid, rec.Model, nil
+	}
+	if aid != "" { // bound to an earlier adapter process (exit not yet drained)
+		h.setBinding(l, "", false, nil)
 	}
 	var caps Capabilities
 	for _, s := range h.sup.States() {
@@ -288,19 +291,19 @@ func (h *Hub) bindAgent(ctx context.Context, l *live, rec SessionRecord, ad Adap
 	var opts []ConfigOption
 	loaded := false
 	if rec.AgentSessionID != "" && caps.LoadSession {
-		h.setBinding(l, rec.AgentSessionID, true)
+		h.setBinding(l, rec.AgentSessionID, true, ad)
 		o, err := ad.LoadSession(ctx, rec.AgentSessionID, rec.Cwd)
 		h.mu.Lock()
 		l.loading = false
 		h.mu.Unlock()
 		if errors.Is(err, ErrAuthRequired) {
-			h.setBinding(l, "", false)
+			h.setBinding(l, "", false, nil)
 			return "", "", h.agentErr(l.adapter, err, "")
 		}
 		if err == nil {
 			aid, opts, loaded = rec.AgentSessionID, o, true
 		} else {
-			h.setBinding(l, "", false)
+			h.setBinding(l, "", false, nil)
 		}
 	}
 	if !loaded {
@@ -309,18 +312,18 @@ func (h *Hub) bindAgent(ctx context.Context, l *live, rec SessionRecord, ad Adap
 			return "", "", h.agentErr(l.adapter, err, "session setup failed")
 		}
 		aid, opts = id, o
-		h.setBinding(l, aid, false)
+		h.setBinding(l, aid, false, ad)
 	}
 	model, err := h.applyModel(ctx, l.adapter, ad, aid, opts)
 	if err != nil {
-		h.setBinding(l, "", false)
+		h.setBinding(l, "", false, nil)
 		return "", "", err
 	}
 	h.mu.Lock()
 	l.options = opts
 	h.mu.Unlock()
 	if err := h.updateSession(l.id, func(r *SessionRecord) { r.AgentSessionID, r.Model = aid, model }); err != nil {
-		h.setBinding(l, "", false)
+		h.setBinding(l, "", false, nil)
 		return "", "", storeErr(err)
 	}
 	if !loaded && rec.AgentSessionID != "" {
@@ -358,15 +361,16 @@ func (h *Hub) applyModel(ctx context.Context, adapter string, ad Adapter, aid Ag
 	return "", nil
 }
 
-// setBinding binds l to aid ("" unbinds).
-func (h *Hub) setBinding(l *live, aid AgentSessionID, loading bool) {
+// setBinding binds l to aid of adapter instance ad ("" unbinds).
+func (h *Hub) setBinding(l *live, aid AgentSessionID, loading bool, ad Adapter) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if l.agent != "" && h.bind[l.adapter][l.agent] == l.id {
 		delete(h.bind[l.adapter], l.agent)
 	}
-	l.agent, l.loading = aid, loading
+	l.agent, l.loading, l.bound = aid, loading, ad
 	if aid == "" {
+		l.bound = nil
 		return
 	}
 	if h.bind[l.adapter] == nil {
@@ -402,6 +406,7 @@ func (h *Hub) runTurn(l *live, turn uint64, ad Adapter, aid AgentSessionID, bloc
 	case cancelled:
 		h.endTurn(l, turn, "cancelled", "idle")
 	default:
+		h.setBinding(l, "", false, nil) // the agent session may be gone; rebind next prompt
 		h.endTurn(l, turn, "error", "failed")
 	}
 }
@@ -472,7 +477,7 @@ func (h *Hub) agentExited(l *live, turn uint64) {
 	if !ok {
 		return
 	}
-	h.setBinding(l, "", false)
+	h.setBinding(l, "", false, nil)
 	for _, p := range perms {
 		h.resolve(l, p, "", "agent", "zerod")
 	}
@@ -500,7 +505,7 @@ func (h *Hub) drainExits() {
 				if l.adapter != name {
 					continue
 				}
-				l.agent = ""
+				l.agent, l.bound = "", nil
 				if l.status == "running" || l.status == "waiting" {
 					hits = append(hits, hit{l, l.turn})
 				}

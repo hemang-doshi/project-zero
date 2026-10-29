@@ -40,6 +40,7 @@ type live struct {
 	id      SessionID
 	adapter string
 	agent   AgentSessionID // bound agent session; empty until bound in this process
+	bound   Adapter        // the adapter instance agent belongs to
 	loading bool           // LoadSession in flight: replayed updates are dropped
 	status  string
 	turn    uint64 // bumped per prompt so stale completions are ignored

@@ -901,3 +901,69 @@ func TestLoginEnvVarMethodUnmanaged(t *testing.T) {
 	_, err := e.exec("agent.login", map[string]any{"adapter": "fake"})
 	wantErr(t, err, "VALIDATION: adapter fake requires an API key, which Zero does not manage")
 }
+
+// errAdapter is an adapter instance other than the running one whose prompts fail.
+type errAdapter struct{ Adapter }
+
+func (errAdapter) Prompt(context.Context, AgentSessionID, []Block) (StopReason, error) {
+	return "", errorString("boom")
+}
+
+func (e *hubEnv) binding(id SessionID) (AgentSessionID, Adapter) {
+	e.h.mu.Lock()
+	defer e.h.mu.Unlock()
+	l := e.h.live[id]
+	return l.agent, l.bound
+}
+
+func (e *hubEnv) turns(id SessionID, n int) {
+	e.t.Helper()
+	waitUntil(e.t, 10*time.Second, "turn_end", func() bool { return countText(e.events(id), KindTurnEnd, "") == n })
+	e.waitStatus(id, "idle")
+}
+
+func TestStaleBindingFromOldProcessRebinds(t *testing.T) {
+	e := newHubEnv(t, "echo")
+	id := e.newSession()
+	e.must("agent.prompt", map[string]any{"session": id, "text": "hi"})
+	e.turns(id, 1)
+	// A crash/restart race: the exit was not drained, so the binding still
+	// names a session of the previous process.
+	e.h.mu.Lock()
+	l := e.h.live[id]
+	delete(e.h.bind["fake"], l.agent)
+	l.agent, l.bound = "sess-stale", errAdapter{}
+	e.h.bind["fake"]["sess-stale"] = id
+	e.h.mu.Unlock()
+	e.must("agent.prompt", map[string]any{"session": id, "text": "again"})
+	e.turns(id, 2)
+	if aid, ad := e.binding(id); aid != "sess-1" || ad == Adapter(errAdapter{}) {
+		t.Fatalf("binding = %q %T", aid, ad)
+	}
+	if n := countText(e.events(id), KindAgent, "hello world"); n != 2 {
+		t.Fatalf("replies = %d", n)
+	}
+}
+
+func TestPromptErrorClearsBinding(t *testing.T) {
+	e := newHubEnv(t, "echo")
+	id := e.newSession()
+	e.must("agent.prompt", map[string]any{"session": id, "text": "hi"})
+	e.turns(id, 1)
+	e.h.mu.Lock()
+	l := e.h.live[id]
+	l.status = "running"
+	l.turn++
+	turn := l.turn
+	e.h.mu.Unlock()
+	e.h.runTurn(l, turn, errAdapter{}, "sess-1", nil)
+	if end := decode[TurnEndData](t, e.waitEvent(id, KindTurnEnd, has(`"error"`))); end.StopReason != "error" {
+		t.Fatalf("turn_end = %+v", end)
+	}
+	if aid, _ := e.binding(id); aid != "" {
+		t.Fatalf("binding kept: %q", aid)
+	}
+	e.waitStatus(id, "failed")
+	e.must("agent.prompt", map[string]any{"session": id, "text": "again"})
+	e.turns(id, 3)
+}
