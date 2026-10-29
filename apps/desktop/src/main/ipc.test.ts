@@ -839,7 +839,13 @@ describe('attachBridgePush', () => {
 })
 
 describe('agents ops', () => {
-  const event: AgentEvent = { session: 's1', seq: 1, kind: 'unknown', time: 't', data: { type: 'x' } }
+  const event: AgentEvent = {
+    session: 's1',
+    seq: 1,
+    kind: 'unknown',
+    time: 't',
+    data: { type: 'x' }
+  }
   function fakeFns(): {
     fns: AgentStreamFns
     emits: Array<(e: AgentEvent) => void>
