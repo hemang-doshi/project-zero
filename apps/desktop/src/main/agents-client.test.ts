@@ -40,7 +40,7 @@ const ev = (seq: number): AgentEvent => ({
   seq,
   kind: 'agent',
   time: '2026-10-29T10:00:00Z',
-  data: { text: `m${seq}` }
+  data: { messageId: 'm', text: `m${seq}` }
 })
 const frame = (e: AgentEvent): string => `event: agent\ndata: ${JSON.stringify(e)}\n\n`
 
@@ -99,7 +99,11 @@ describe('agents-client', () => {
   })
 
   it('accepts a maximal 64 KiB event row', async () => {
-    const big: AgentEvent = { ...ev(1), data: { text: 'x'.repeat(65_536) } }
+    const big: AgentEvent = {
+      ...ev(1),
+      kind: 'agent',
+      data: { messageId: 'm', text: 'x'.repeat(65_536) }
+    }
     const sock = await fake((_req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/event-stream' })
       res.write(frame(big))

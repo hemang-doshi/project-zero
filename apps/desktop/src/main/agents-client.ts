@@ -3,56 +3,15 @@ import { randomUUID } from 'node:crypto'
 import { SSEParser } from '../shared/protocol'
 import { AGENT_COMMAND_OPS } from '../shared/ipc'
 
-export const AGENT_EVENT_KINDS = [
-  'user',
-  'agent',
-  'thought',
-  'tool',
-  'tool_update',
-  'plan',
-  'usage',
-  'info',
-  'config',
-  'permission',
-  'permission_answer',
-  'hold',
-  'hold_answer',
-  'turn_end',
-  'divider',
-  'unknown'
-] as const
-export type AgentEventKind = (typeof AGENT_EVENT_KINDS)[number]
-export type AgentEvent = {
-  session: string
-  seq: number
-  kind: AgentEventKind
-  time: string
-  data: unknown
-}
-export type SessionRecord = {
-  id: string
-  adapter: string
-  agentSessionId: string
-  project: string
-  cwd: string
-  title: string
-  model: string
-  mode: string
-  status: string
-  bytes: number
-  created: string
-  updated: string
-}
-export type AdapterState = {
-  name: string
-  status: string
-  reason: string
-  capabilities: {
-    loadSession: boolean
-    image: boolean
-    authMethods: Array<{ id: string; type: string }> // type: agent, terminal or env_var
-  }
-}
+export { AGENT_EVENT_KINDS, parseAgentEvent } from '../shared/agent-events'
+export type {
+  AdapterState,
+  AgentEvent,
+  AgentEventKind,
+  SessionRecord
+} from '../shared/agent-events'
+import type { AdapterState, AgentEvent, SessionRecord } from '../shared/agent-events'
+
 export type SessionQuery = { project?: string; limit?: number; cursor?: string }
 
 const REQUEST_TIMEOUT_MS = 30_000
