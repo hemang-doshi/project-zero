@@ -158,6 +158,15 @@ func (h *Hub) Sessions(ctx context.Context, project string, limit int, cursor st
 	return h.store.ListSessions(ctx, project, limit, cursor)
 }
 
+// HasSession reports whether the session exists in the store.
+func (h *Hub) HasSession(ctx context.Context, id SessionID) (bool, error) {
+	_, err := h.store.Session(ctx, id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 func (h *Hub) Events(ctx context.Context, id SessionID, after int64, limit int) ([]Event, error) {
 	return h.store.Events(ctx, id, after, limit)
 }
@@ -176,8 +185,7 @@ func (h *Hub) Subscribe(session SessionID) (<-chan Event, func()) {
 		h.subMu.Lock()
 		defer h.subMu.Unlock()
 		if _, ok := h.subs[session][ch]; ok {
-			delete(h.subs[session], ch)
-			close(ch)
+			h.dropLocked(session, ch)
 		}
 	}
 }
@@ -208,10 +216,19 @@ func (h *Hub) fanOut(evs []Event) {
 			select {
 			case ch <- ev:
 			default:
-				delete(h.subs[ev.Session], ch)
-				close(ch)
+				h.dropLocked(ev.Session, ch)
 			}
 		}
+	}
+}
+
+// dropLocked closes a session subscriber and removes the session's entry once
+// empty. Caller holds subMu.
+func (h *Hub) dropLocked(session SessionID, ch chan Event) {
+	delete(h.subs[session], ch)
+	close(ch)
+	if len(h.subs[session]) == 0 {
+		delete(h.subs, session)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"os/exec"
 	"sort"
 	"sync"
@@ -22,10 +23,10 @@ const (
 )
 
 type AdapterState struct {
-	Name         string
-	Status       AdapterStatus
-	Reason       string
-	Capabilities Capabilities
+	Name         string        `json:"name"`
+	Status       AdapterStatus `json:"status"`
+	Reason       string        `json:"reason"`
+	Capabilities Capabilities  `json:"capabilities"`
 }
 
 const (
@@ -85,6 +86,12 @@ func NewSupervisor(cfg Config, cb func(adapter string) Callbacks, now func() tim
 	return s
 }
 
+// installed reports whether command is an existing executable regular file.
+func installed(command string) bool {
+	info, err := os.Stat(command)
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0111 != 0
+}
+
 // Exits emits an adapter's name after it exited without being closed.
 func (s *Supervisor) Exits() <-chan string { return s.exits }
 
@@ -93,7 +100,11 @@ func (s *Supervisor) States() []AdapterState {
 	defer s.mu.Unlock()
 	out := make([]AdapterState, 0, len(s.entries))
 	for _, e := range s.entries {
-		out = append(out, e.state)
+		st := e.state
+		if !installed(s.adapterCfg[e.name].Command) {
+			st.Status, st.Reason = StatusFailed, reasonMissing
+		}
+		out = append(out, st)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

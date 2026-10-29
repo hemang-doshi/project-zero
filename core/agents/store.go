@@ -16,12 +16,18 @@ import (
 )
 
 type SessionRecord struct {
-	ID                                       SessionID
-	Adapter                                  string
-	AgentSessionID                           AgentSessionID
-	Project, Cwd, Title, Model, Mode, Status string
-	Bytes                                    int64
-	Created, Updated                         time.Time
+	ID             SessionID      `json:"id"`
+	Adapter        string         `json:"adapter"`
+	AgentSessionID AgentSessionID `json:"agentSessionId"`
+	Project        string         `json:"project"`
+	Cwd            string         `json:"cwd"`
+	Title          string         `json:"title"`
+	Model          string         `json:"model"`
+	Mode           string         `json:"mode"`
+	Status         string         `json:"status"`
+	Bytes          int64          `json:"bytes"`
+	Created        time.Time      `json:"created"`
+	Updated        time.Time      `json:"updated"`
 }
 
 type StoreLimits struct {

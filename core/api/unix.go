@@ -54,6 +54,9 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, hub *agents.Hub, path st
 		return nil, e
 	}
 	mux := http.NewServeMux()
+	// Event streams never go idle on their own; Shutdown ends them so it only
+	// waits for ordinary in-flight requests.
+	streams, endStreams := context.WithCancel(context.Background())
 	reply := func(w http.ResponseWriter, v any) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(v)
@@ -98,6 +101,7 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, hub *agents.Hub, path st
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		w.Header().Set("Cache-Control", "no-store")
+		done := streamDone(q, streams)
 		ready, updates, cancel := r.Updates.Subscribe()
 		defer cancel()
 		send := func(name string, value runtime.Update) error {
@@ -129,7 +133,7 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, hub *agents.Hub, path st
 		defer ticker.Stop()
 		for {
 			select {
-			case <-q.Context().Done():
+			case <-done:
 				return
 			case update, ok := <-updates:
 				if !ok {
@@ -145,7 +149,7 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, hub *agents.Hub, path st
 			}
 		}
 	})
-	registerAgents(mux, r, hub, reply, fail)
+	registerAgents(mux, r, hub, streams, reply, fail)
 	mux.HandleFunc("GET /v0.1/policies/report", func(w http.ResponseWriter, q *http.Request) {
 		v, e := r.DailyReport(q.Context())
 		if e != nil {
@@ -372,9 +376,30 @@ func ServeUnix(ctx context.Context, r *runtime.Runtime, hub *agents.Hub, path st
 		reply(w, map[string]any{"certificate": cert, "ca": ca.Cert, "node": b.Node})
 	})
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 30 * time.Second}
-	go func() { <-ctx.Done(); srv.Close() }()
+	srv.RegisterOnShutdown(endStreams)
+	go func() {
+		<-ctx.Done()
+		endStreams()
+		// Let in-flight commands finish and record, then force the rest.
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), ShutdownGrace)
+		defer cancel()
+		if srv.Shutdown(shutdownCtx) != nil {
+			srv.Close()
+		}
+	}()
 	go srv.Serve(&ownerListener{l})
 	return srv, nil
+}
+
+// ShutdownGrace bounds how long a cancelled server waits for in-flight requests.
+const ShutdownGrace = 3 * time.Second
+
+// streamDone closes when the request ends or the server shuts down.
+func streamDone(q *http.Request, streams context.Context) <-chan struct{} {
+	ctx, cancel := context.WithCancel(q.Context())
+	stop := context.AfterFunc(streams, cancel)
+	context.AfterFunc(ctx, func() { stop() }) // unregister from the server-lifetime context when the request ends
+	return ctx.Done()
 }
 
 type ownerListener struct{ *net.UnixListener }

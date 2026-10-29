@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,7 @@ type agentEnv struct {
 	hub    *agents.Hub
 	socket string
 	client *http.Client
+	server *http.Server
 }
 
 // agentServer serves the socket with a hub whose only adapter is never
@@ -75,7 +77,7 @@ func agentServer(t *testing.T, withHub bool) *agentEnv {
 			return (&net.Dialer{}).DialContext(ctx, "unix", socket)
 		}}}
 	t.Cleanup(client.CloseIdleConnections)
-	return &agentEnv{r: r, hub: hub, socket: socket, client: client}
+	return &agentEnv{r: r, hub: hub, socket: socket, client: client, server: server}
 }
 
 // post sends raw bytes to path and returns the status and decoded JSON body.
@@ -410,5 +412,76 @@ func TestStreamEventsMergesPagesAndLive(t *testing.T) {
 	}
 	if fmt.Sprint(pages) != fmt.Sprint([]int64{7, 7 + agentPageMax, 7 + 2*agentPageMax}) {
 		t.Fatalf("pages after %v", pages)
+	}
+}
+
+func (e *agentEnv) get(t *testing.T, path string) (int, []byte) {
+	t.Helper()
+	res, err := e.client.Get("http://zero" + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.StatusCode, data
+}
+
+func TestAgentsListUsesCamelCase(t *testing.T) {
+	e := agentServer(t, true)
+	code, data := e.get(t, "/v0.1/agents")
+	want := `{"agents":[{"name":"fake","status":"failed","reason":"not installed","capabilities":{"loadSession":false,"image":false,"authMethods":null}}],"version":"0.1"}`
+	if code != 200 || strings.TrimSpace(string(data)) != want {
+		t.Fatalf("%d %s", code, data)
+	}
+	id := e.newSession(t, "new")
+	code, data = e.get(t, "/v0.1/agents/sessions")
+	var page struct {
+		Sessions []map[string]any `json:"sessions"`
+	}
+	if err := json.Unmarshal(data, &page); err != nil || code != 200 || len(page.Sessions) != 1 {
+		t.Fatalf("%d %s %v", code, data, err)
+	}
+	var keys []string
+	for k := range page.Sessions[0] {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	if fmt.Sprint(keys) != "[adapter agentSessionId bytes created cwd id mode model project status title updated]" || page.Sessions[0]["id"] != id {
+		t.Fatalf("session keys %v: %s", keys, data)
+	}
+}
+
+func TestEventsUnknownSession(t *testing.T) {
+	e := agentServer(t, true)
+	code, data := e.get(t, "/v0.1/agents/sessions/missing/events")
+	if code != 400 || strings.TrimSpace(string(data)) != `{"error":"VALIDATION: unknown session"}` {
+		t.Fatalf("%d %s", code, data)
+	}
+}
+
+func TestStreamUnknownSession(t *testing.T) {
+	e := agentServer(t, true)
+	code, data := e.get(t, "/v0.1/agents/sessions/missing/stream")
+	if code != 400 || strings.TrimSpace(string(data)) != `{"error":"VALIDATION: unknown session"}` {
+		t.Fatalf("%d %s", code, data)
+	}
+}
+
+// Shutdown waits for in-flight commands but must not wait on open streams.
+func TestShutdownEndsStreams(t *testing.T) {
+	e := agentServer(t, true)
+	id := e.newSession(t, "new")
+	for _, path := range []string{"/v0.1/agents/stream", "/v0.1/agents/sessions/" + id + "/stream", "/v0.1/cockpit/stream"} {
+		if _, res := cockpitGET(t, e.socket, path); res.StatusCode != 200 {
+			t.Fatalf("%s: %v", path, res.Status)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := e.server.Shutdown(ctx); err != nil {
+		t.Fatalf("shutdown: %v", err)
 	}
 }

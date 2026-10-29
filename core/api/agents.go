@@ -1,9 +1,11 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -27,7 +29,7 @@ type agentRequest struct {
 }
 
 // registerAgents adds the agent routes. Without a hub they answer 503.
-func registerAgents(mux *http.ServeMux, r *runtime.Runtime, hub *agents.Hub, reply func(http.ResponseWriter, any), fail func(http.ResponseWriter, error)) {
+func registerAgents(mux *http.ServeMux, r *runtime.Runtime, hub *agents.Hub, streams context.Context, reply func(http.ResponseWriter, any), fail func(http.ResponseWriter, error)) {
 	routes := []string{"GET /v0.1/agents", "GET /v0.1/agents/sessions", "GET /v0.1/agents/sessions/{id}/events",
 		"GET /v0.1/agents/sessions/{id}/stream", "GET /v0.1/agents/stream", "POST /v0.1/agents/commands"}
 	if hub == nil {
@@ -77,7 +79,12 @@ func registerAgents(mux *http.ServeMux, r *runtime.Runtime, hub *agents.Hub, rep
 		if limit == 0 {
 			limit = agentPageMax // the store reads 0 as unbounded
 		}
-		events, err := hub.Events(q.Context(), agents.SessionID(q.PathValue("id")), after, int(limit))
+		id := agents.SessionID(q.PathValue("id"))
+		if err := knownSession(q, hub, id); err != nil {
+			fail(w, err)
+			return
+		}
+		events, err := hub.Events(q.Context(), id, after, int(limit))
 		if err != nil {
 			fail(w, errors.New("CONFLICT: session store unavailable"))
 			return
@@ -94,6 +101,10 @@ func registerAgents(mux *http.ServeMux, r *runtime.Runtime, hub *agents.Hub, rep
 			return
 		}
 		id := agents.SessionID(q.PathValue("id"))
+		if err := knownSession(q, hub, id); err != nil {
+			fail(w, err)
+			return
+		}
 		// Subscribe before reading stored rows: a row committed in between
 		// arrives on the channel and is dropped by seq if already sent.
 		live, cancel := hub.Subscribe(id)
@@ -102,7 +113,7 @@ func registerAgents(mux *http.ServeMux, r *runtime.Runtime, hub *agents.Hub, rep
 		if !ok {
 			return
 		}
-		streamEvents(q.Context().Done(), send, func(after int64) ([]agents.Event, error) {
+		streamEvents(streamDone(q, streams), send, func(after int64) ([]agents.Event, error) {
 			return hub.Events(q.Context(), id, after, agentPageMax)
 		}, live, after)
 	})
@@ -113,11 +124,12 @@ func registerAgents(mux *http.ServeMux, r *runtime.Runtime, hub *agents.Hub, rep
 		if !ok {
 			return
 		}
+		done := streamDone(q, streams)
 		ticker := time.NewTicker(15 * time.Second)
 		defer ticker.Stop()
 		for {
 			select {
-			case <-q.Context().Done():
+			case <-done:
 				return
 			case rec, ok := <-live:
 				if !ok {
@@ -164,6 +176,18 @@ func registerAgents(mux *http.ServeMux, r *runtime.Runtime, hub *agents.Hub, rep
 	})
 }
 
+// knownSession rejects ids the store does not have.
+func knownSession(q *http.Request, hub *agents.Hub, id agents.SessionID) error {
+	ok, err := hub.HasSession(q.Context(), id)
+	switch {
+	case err != nil:
+		return errors.New("CONFLICT: session store unavailable")
+	case !ok:
+		return errors.New("VALIDATION: unknown session")
+	}
+	return nil
+}
+
 // streamEvents sends stored rows after after, page by page, then live rows.
 // live was subscribed before the first page, so a row committed meanwhile
 // arrives both ways; anything at or below the last sent seq is dropped.
@@ -174,6 +198,7 @@ func streamEvents(done <-chan struct{}, send func(string, any) error, page func(
 	for {
 		events, err := page(last)
 		if err != nil {
+			log.Printf("agents: stream page read failed after seq %d: %v", last, err)
 			return
 		}
 		for _, ev := range events {

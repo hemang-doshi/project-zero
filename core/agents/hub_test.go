@@ -779,3 +779,30 @@ func TestConfigErrorReportedAsReason(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+func TestSubscribeCancelLeavesNoEntry(t *testing.T) {
+	e := newHubEnv(t, "echo")
+	id := e.newSession()
+	_, stop1 := e.h.Subscribe(id)
+	_, stop2 := e.h.Subscribe(id)
+	stop1()
+	stop2()
+	stop2() // idempotent
+	e.h.subMu.Lock()
+	_, ok := e.h.subs[id]
+	e.h.subMu.Unlock()
+	if ok {
+		t.Fatal("empty subscriber map left behind")
+	}
+}
+
+func TestHasSession(t *testing.T) {
+	e := newHubEnv(t, "echo")
+	id := e.newSession()
+	if ok, err := e.h.HasSession(context.Background(), id); !ok || err != nil {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if ok, err := e.h.HasSession(context.Background(), "missing"); ok || err != nil {
+		t.Fatalf("%v %v", ok, err)
+	}
+}

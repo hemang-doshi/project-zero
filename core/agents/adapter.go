@@ -19,8 +19,9 @@ type Adapter interface {
 }
 
 type Capabilities struct {
-	LoadSession, Image bool
-	AuthMethods        []string
+	LoadSession bool     `json:"loadSession"`
+	Image       bool     `json:"image"`
+	AuthMethods []string `json:"authMethods"`
 }
 
 // Block is one prompt content item: text, image (Data, MimeType) or

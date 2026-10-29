@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -257,5 +259,28 @@ func TestSupervisorGetRacingExitLeavesNoOrphan(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatalf("orphaned agent processes: %s", out)
 		}
+	}
+}
+
+func TestStatesReportsNotInstalled(t *testing.T) {
+	dir := t.TempDir()
+	plain, exe := filepath.Join(dir, "plain"), filepath.Join(dir, "exe")
+	if err := os.WriteFile(plain, []byte("#!/bin/sh\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	s := NewSupervisor(Config{Adapters: map[string]AdapterConfig{
+		"missing": {Command: "/nonexistent/zero-agent"}, "plain": {Command: plain}, "dir": {Command: dir}, "exe": {Command: exe}}},
+		func(string) Callbacks { return Callbacks{} }, time.Now, nil)
+	t.Cleanup(func() { _ = s.Close() })
+	for _, name := range []string{"missing", "plain", "dir"} {
+		if st := state(t, s, name); st.Status != StatusFailed || st.Reason != "not installed" {
+			t.Fatalf("%s: %+v", name, st)
+		}
+	}
+	if st := state(t, s, "exe"); st.Status != StatusStopped || st.Reason != "" {
+		t.Fatalf("exe: %+v", st)
 	}
 }

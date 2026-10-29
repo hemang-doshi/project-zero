@@ -82,7 +82,13 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	defer srv.Close()
+	defer func() { // runs before hub.Close: in-flight commands finish and record first
+		shutdownCtx, stop := context.WithTimeout(context.Background(), api.ShutdownGrace)
+		defer stop()
+		if srv.Shutdown(shutdownCtx) != nil {
+			srv.Close()
+		}
+	}()
 	if !*local {
 		cfg, e := ca.ServerTLS()
 		if e != nil {
