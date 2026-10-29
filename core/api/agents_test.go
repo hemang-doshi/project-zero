@@ -440,7 +440,7 @@ func (e *agentEnv) get(t *testing.T, path string) (int, []byte) {
 func TestAgentsListUsesCamelCase(t *testing.T) {
 	e := agentServer(t, true)
 	code, data := e.get(t, "/v0.1/agents")
-	want := `{"agents":[{"name":"fake","status":"failed","reason":"not installed","capabilities":{"loadSession":false,"image":false,"authMethods":null}}],"version":"0.1"}`
+	want := `{"agents":[{"name":"fake","status":"failed","reason":"not installed","capabilities":{"loadSession":false,"image":false,"authMethods":[]}}],"version":"0.1"}`
 	if code != 200 || strings.TrimSpace(string(data)) != want {
 		t.Fatalf("%d %s", code, data)
 	}

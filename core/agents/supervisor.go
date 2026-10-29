@@ -80,7 +80,8 @@ func NewSupervisor(cfg Config, cb func(adapter string) Callbacks, now func() tim
 		}
 	}
 	for name := range cfg.Adapters {
-		s.entries[name] = &entry{name: name, state: AdapterState{Name: name, Status: StatusStopped}}
+		s.entries[name] = &entry{name: name, state: AdapterState{Name: name, Status: StatusStopped,
+			Capabilities: Capabilities{AuthMethods: []AuthMethod{}}}}
 	}
 	s.adapterCfg = cfg.Adapters
 	return s

@@ -18,24 +18,26 @@ var scripts map[string]scriptFunc
 
 func init() {
 	scripts = map[string]scriptFunc{
-		"echo":        echo,
-		"malformed":   echo,
-		"load":        echo,
-		"auth":        echo,
-		"caps":        caps,
-		"tools":       tools,
-		"permission":  permission,
-		"plan_usage":  planUsage,
-		"crash":       crash,
-		"load_crash":  crash, // crash, advertising loadSession
-		"models":      models,
-		"slow_new":    models, // session/new takes slowNewDelay
-		"slow_end":    slowEnd,
-		"slow_cancel": slowCancel,
-		"huge":        huge,
-		"stall":       echo, // never reached: input stops after initialize
-		"spawn_child": spawnChild,
-		"slow_init":   echo, // initialize takes 3 s
+		"echo":          echo,
+		"malformed":     echo,
+		"load":          echo,
+		"auth":          echo,
+		"auth_terminal": echo, // advertises a terminal auth method
+		"auth_env":      echo, // advertises an env-var auth method
+		"caps":          caps,
+		"tools":         tools,
+		"permission":    permission,
+		"plan_usage":    planUsage,
+		"crash":         crash,
+		"load_crash":    crash, // crash, advertising loadSession
+		"models":        models,
+		"slow_new":      models, // session/new takes slowNewDelay
+		"slow_end":      slowEnd,
+		"slow_cancel":   slowCancel,
+		"huge":          huge,
+		"stall":         echo, // never reached: input stops after initialize
+		"spawn_child":   spawnChild,
+		"slow_init":     echo, // initialize takes 3 s
 	}
 }
 

@@ -124,6 +124,13 @@ func (a *agent) Initialize(_ context.Context, p acp.InitializeRequest) (acp.Init
 	if a.script == "auth" {
 		resp.AuthMethods = []acp.AuthMethod{{Agent: &acp.AuthMethodAgent{Id: "claude-ai-login", Name: "Claude AI login"}}}
 	}
+	switch a.script {
+	case "auth_terminal":
+		resp.AuthMethods = []acp.AuthMethod{{Terminal: &acp.AuthMethodTerminalInline{Id: "term", Name: "Terminal", Type: "terminal", Args: []string{"--login"}}}}
+	case "auth_env":
+		resp.AuthMethods = []acp.AuthMethod{{EnvVar: &acp.AuthMethodEnvVarInline{Id: "key", Name: "API key", Type: "env_var",
+			Vars: []acp.AuthEnvVar{{Name: "FAKE_API_KEY"}}}}}
+	}
 	return resp, nil
 }
 

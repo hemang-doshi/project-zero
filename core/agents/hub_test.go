@@ -885,3 +885,19 @@ func TestAdapterRetryOp(t *testing.T) {
 	_, err = e.exec("agent.adapter.retry", map[string]any{"adapter": "nope"})
 	wantErr(t, err, "VALIDATION: unknown adapter nope")
 }
+
+func TestLoginTerminalMethodNeedsTerminal(t *testing.T) {
+	e := newHubEnv(t, "auth_terminal")
+	_, err := e.exec("agent.login", map[string]any{"adapter": "fake"})
+	wantErr(t, err, "VALIDATION: adapter fake requires terminal login: "+e.cfg.Adapters["fake"].Command+" --login")
+	b, _ := json.Marshal(e.h.Agents()[0].Capabilities)
+	if !strings.Contains(string(b), `"authMethods":[{"id":"term","type":"terminal"}]`) {
+		t.Fatalf("capabilities = %s", b)
+	}
+}
+
+func TestLoginEnvVarMethodUnmanaged(t *testing.T) {
+	e := newHubEnv(t, "auth_env")
+	_, err := e.exec("agent.login", map[string]any{"adapter": "fake"})
+	wantErr(t, err, "VALIDATION: adapter fake requires an API key, which Zero does not manage")
+}

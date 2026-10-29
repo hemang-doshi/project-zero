@@ -194,7 +194,7 @@ func TestAdapterPermissionCancelled(t *testing.T) {
 func TestAdapterAuthRequired(t *testing.T) {
 	r := &recorder{}
 	a, caps, ctx := startAdapter(t, "auth", r)
-	if len(caps.AuthMethods) != 1 || caps.AuthMethods[0] != "claude-ai-login" {
+	if len(caps.AuthMethods) != 1 || caps.AuthMethods[0] != (AuthMethod{ID: "claude-ai-login", Type: "agent"}) {
 		t.Fatalf("auth methods = %v", caps.AuthMethods)
 	}
 	_, _, err := a.NewSession(ctx, t.TempDir())

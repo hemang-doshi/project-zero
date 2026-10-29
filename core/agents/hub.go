@@ -548,19 +548,35 @@ func (h *Hub) login(ctx context.Context, principal string, body []byte) (any, er
 	if err != nil {
 		return nil, h.getErr(b.Adapter, err)
 	}
-	var methods []string
+	var method, terminal, env *AuthMethod
 	for _, s := range h.sup.States() {
-		if s.Name == b.Adapter {
-			methods = s.Capabilities.AuthMethods
+		if s.Name != b.Adapter {
+			continue
+		}
+		for i, m := range s.Capabilities.AuthMethods {
+			switch {
+			case m.Type == "agent" && method == nil:
+				method = &s.Capabilities.AuthMethods[i]
+			case m.Type == "terminal" && terminal == nil:
+				terminal = &s.Capabilities.AuthMethods[i]
+			case m.Type == "env_var":
+				env = &s.Capabilities.AuthMethods[i]
+			}
 		}
 	}
 	auth, ok := ad.(interface {
 		Authenticate(context.Context, string) error
 	})
-	if !ok || len(methods) == 0 {
+	switch {
+	case method != nil && ok:
+	case terminal != nil:
+		return nil, fmt.Errorf("VALIDATION: adapter %s requires terminal login: %s", b.Adapter, terminal.Command)
+	case env != nil:
+		return nil, fmt.Errorf("VALIDATION: adapter %s requires an API key, which Zero does not manage", b.Adapter)
+	default:
 		return nil, fmt.Errorf("VALIDATION: adapter %s advertises no login", b.Adapter)
 	}
-	err = auth.Authenticate(ctx, methods[0])
+	err = auth.Authenticate(ctx, method.ID)
 	decision := "OK"
 	if err != nil {
 		decision = "FAILED"

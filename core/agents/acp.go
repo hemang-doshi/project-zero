@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -126,15 +127,17 @@ func (a *ACPAdapter) Start(ctx context.Context) (Capabilities, error) {
 		_ = a.Close()
 		return Capabilities{}, a.fail("initialize", err)
 	}
-	caps := Capabilities{LoadSession: resp.AgentCapabilities.LoadSession, Image: resp.AgentCapabilities.PromptCapabilities.Image}
+	caps := Capabilities{LoadSession: resp.AgentCapabilities.LoadSession, Image: resp.AgentCapabilities.PromptCapabilities.Image,
+		AuthMethods: []AuthMethod{}}
 	for _, m := range resp.AuthMethods {
 		switch {
 		case m.Agent != nil:
-			caps.AuthMethods = append(caps.AuthMethods, m.Agent.Id)
+			caps.AuthMethods = append(caps.AuthMethods, AuthMethod{ID: m.Agent.Id, Type: "agent"})
 		case m.EnvVar != nil:
-			caps.AuthMethods = append(caps.AuthMethods, m.EnvVar.Id)
+			caps.AuthMethods = append(caps.AuthMethods, AuthMethod{ID: m.EnvVar.Id, Type: "env_var"})
 		case m.Terminal != nil:
-			caps.AuthMethods = append(caps.AuthMethods, m.Terminal.Id)
+			argv := append(append([]string{a.cfg.Command}, a.cfg.Args...), m.Terminal.Args...)
+			caps.AuthMethods = append(caps.AuthMethods, AuthMethod{ID: m.Terminal.Id, Type: "terminal", Command: strings.Join(argv, " ")})
 		}
 	}
 	return caps, nil

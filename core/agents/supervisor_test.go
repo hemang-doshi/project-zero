@@ -123,7 +123,7 @@ func TestSupervisorAuthRequiredStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := state(t, s, "a")
-	if st.Status != StatusReady || len(st.Capabilities.AuthMethods) != 1 || st.Capabilities.AuthMethods[0] != "claude-ai-login" {
+	if st.Status != StatusReady || len(st.Capabilities.AuthMethods) != 1 || st.Capabilities.AuthMethods[0].ID != "claude-ai-login" {
 		t.Fatalf("state = %+v", st)
 	}
 	s.MarkAuthRequired("a")

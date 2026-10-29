@@ -19,9 +19,16 @@ type Adapter interface {
 }
 
 type Capabilities struct {
-	LoadSession bool     `json:"loadSession"`
-	Image       bool     `json:"image"`
-	AuthMethods []string `json:"authMethods"`
+	LoadSession bool         `json:"loadSession"`
+	Image       bool         `json:"image"`
+	AuthMethods []AuthMethod `json:"authMethods"` // never nil once reported
+}
+
+// AuthMethod is one advertised login method; Type is agent, terminal or env_var.
+type AuthMethod struct {
+	ID      string `json:"id"`
+	Type    string `json:"type"`
+	Command string `json:"-"` // terminal: the command line the user runs to log in
 }
 
 // Block is one prompt content item: text, image (Data, MimeType) or

@@ -47,7 +47,11 @@ export type AdapterState = {
   name: string
   status: string
   reason: string
-  capabilities: { loadSession: boolean; image: boolean; authMethods: unknown }
+  capabilities: {
+    loadSession: boolean
+    image: boolean
+    authMethods: Array<{ id: string; type: string }> // type: agent, terminal or env_var
+  }
 }
 export type SessionQuery = { project?: string; limit?: number; cursor?: string }
 
