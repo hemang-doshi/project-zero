@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><title>Project Zero — PostHog Edition</title><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-tertiary": "#ffffff", "primary": "#a83300", "secondary": "#815600", "surface-container-lowest": "#ffffff", "surface-container-low": "#f3f3fa", "brand-amber-hover": "#d6900f", "on-secondary-container": "#6c4700", "marker-yellow": "#f7df94", "card-cream": "#faf8f5", "tertiary-fixed": "#d5e8c9", "on-surface": "#191c20", "on-primary-fixed-variant": "#832600", "on-surface-variant": "#5c4038", "error": "#ba1a1a", "surface-dim": "#d9d9e0", "on-secondary-fixed": "#291800", "canvas-tan": "#e9e3d7", "tertiary-container": "#687a5f", "secondary-container": "#feb22b", "surface-container-high": "#e7e8ee", "brand-orange-hover": "#e04700", "on-primary-fixed": "#390b00", "secondary-fixed-dim": "#ffba49", "outline-variant": "#e5beb2", "secondary-fixed": "#ffddb1", "error-container": "#ffdad6", "inverse-on-surface": "#f0f0f7", "on-secondary-fixed-variant": "#624000", "window-canvas": "#dbe3d3", "on-error-container": "#93000a", "surface": "#f9f9ff", "nav-border": "#ded7ca", "on-background": "#191c20", "surface-container": "#ededf4", "background": "#f9f9ff", "surface-tint": "#ac3400", "on-tertiary-fixed": "#111f0c", "primary-fixed": "#ffdbd0", "status-pr-green": "#10b981", "surface-white": "#ffffff", "primary-container": "#d24200", "on-error": "#ffffff", "surface-variant": "#e2e2e9", "on-tertiary-fixed-variant": "#3b4b34", "desktop-grass": "#8c9e82", "highlight-blue": "#3b82f6", "surface-bright": "#f9f9ff", "inverse-surface": "#2e3036", "outline": "#907066", "tertiary": "#506148", "tertiary-fixed-dim": "#b9ccae", "window-frame": "#ced8c4", "brand-amber": "#e9a014", "surface-container-highest": "#e2e2e9", "primary-fixed-dim": "#ffb59d", "on-tertiary-container": "#f8ffef", "inverse-primary": "#ffb59d", "on-secondary": "#ffffff", "on-primary": "#ffffff", "on-primary-container": "#fffbff", "nav-cream": "#f3ecdf", "error-red": "#dc2626", "brand-orange": "#f54e00" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "gutter-xs": "0.25rem", "desktop-dock-width": "6rem", "gutter-sm": "0.5rem", "gutter-md": "1rem", "gutter-xl": "2.5rem", "viewport-max-width": "90rem", "window-max-width": "63.75rem", "gutter-lg": "1.5rem" }, "fontFamily": { "headline-xl-mobile": ["Inter"], "code-sm": ["JetBrains Mono"], "label-md": ["Inter"], "label-sm": ["Inter"], "headline-xl": ["Inter"], "body-sm": ["Inter"], "headline-lg": ["Inter"], "label-micro": ["Inter"], "headline-md": ["Inter"], "body-md": ["Inter"], "body-lg": ["Inter"] }, "fontSize": { "headline-xl-mobile": ["30px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "900" }], "code-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }], "label-md": ["13px", { "lineHeight": "16px", "fontWeight": "600" }], "label-sm": ["11px", { "lineHeight": "14px", "fontWeight": "600" }], "headline-xl": ["42px", { "lineHeight": "48px", "letterSpacing": "-0.03em", "fontWeight": "900" }], "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }], "headline-lg": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "label-micro": ["9px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "700" }], "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }], "body-lg": ["18px", { "lineHeight": "28px", "fontWeight": "500" }] } } } };</script></head><body class="bg-desktop-grass font-body-md text-on-surface min-h-screen relative overflow-x-hidden selection:bg-brand-amber selection:text-on-secondary-fixed" style="background-image: radial-gradient(rgba(45, 55, 38, 0.28) 1.5px, transparent 1.5px); background-size: 24px 24px;"><header class="fixed top-0 left-0 right-0 z-50 bg-surface-white/95 backdrop-blur-md shadow-[0_2px_12px_rgba(0,0,0,0.08)] border-b border-nav-border"><div class="h-14 w-full px-gutter-md flex items-center justify-between gap-gutter-md"><div class="flex items-center gap-gutter-md"><div class="flex items-center gap-gutter-sm"><div class="w-8 h-8 rounded-lg bg-brand-orange text-on-primary flex items-center justify-center font-headline-md text-headline-md shadow-sm">Z0</div><div class="flex flex-col"><span class="font-headline-md text-label-md leading-none text-on-surface tracking-tight">Project Zero</span><span class="font-code-sm text-label-micro text-on-surface-variant">v0.24.1-posthog</span></div></div><div class="hidden xl:flex items-center gap-gutter-xs ml-gutter-sm bg-surface-container-low px-gutter-sm py-1 rounded-full text-on-surface-variant font-code-sm text-label-micro"><span class="w-2 h-2 rounded-full bg-status-pr-green inline-block animate-pulse"></span><span>macbook-pro.local</span><span class="text-outline">|</span><span>pid: 4109</span><span class="text-outline">|</span><span class="text-brand-orange font-bold">100% local</span></div></div><nav class="hidden lg:flex items-center gap-1 bg-surface-container-low p-1 rounded-lg border border-surface-variant" data-active-classes="bg-brand-orange text-on-primary font-bold shadow-sm"><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="runtime" href="#">Runtime</a><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="enclaves" href="#">Enclaves</a><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="airlock" href="#">Airlock</a><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="topology" href="#">Topology</a><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="synapse" href="#">Synapse</a><a aria-current="page" class="px-3 py-1 rounded-md transition-colors bg-brand-orange text-on-primary font-bold shadow-sm" data-path="logs" href="#">Logs</a><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="docs" href="#">Docs</a></nav><div class="flex items-center gap-gutter-sm"><button class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-brand-orange hover:bg-brand-orange-hover active:translate-y-0.5 text-on-primary font-label-md text-label-md shadow-[0_3px_0_0_#a83300] transition-transform" type="button">Dispatch Mission</button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><aside class="hidden md:flex fixed left-3 top-20 bottom-8 w-16 flex-col items-center gap-3 z-30"><div class="w-full flex flex-col items-center gap-3 py-3 px-1 rounded-xl bg-surface-white/30 backdrop-blur-md border border-surface-white/40 shadow-[0_8px_20px_rgba(0,0,0,0.06)]"><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="desk" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">desktop_windows</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Desk</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="mission-control" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">rocket_launch</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Mission</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="network" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">hub</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Network</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="flight-recorder" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">videocam</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Recorder</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="airlock" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">door_sliding</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Airlock</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="archive" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">inventory_2</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Archive</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="work-surface" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">grid_view</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Surface</span></a></div></aside><aside class="hidden md:flex fixed right-3 top-20 bottom-8 w-16 flex-col items-center gap-3 z-30"><div class="w-full flex flex-col items-center gap-3 py-3 px-1 rounded-xl bg-surface-white/30 backdrop-blur-md border border-surface-white/40 shadow-[0_8px_20px_rgba(0,0,0,0.06)]"><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="z0-core" href="#"><div class="w-10 h-10 rounded-lg bg-secondary-container group-hover:bg-brand-amber shadow-sm flex items-center justify-center text-on-secondary-fixed transition-all group-hover:scale-105 border border-black/10"><span class="material-symbols-outlined text-[20px]">memory</span></div><span class="font-label-sm text-label-micro text-on-surface font-bold tracking-tight text-on-secondary-fixed">Z0 Core</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="switchboard" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">tune</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Switch</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="the-lab" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">science</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">The Lab</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="machine-room" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">dns</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Machines</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="zero-bar" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">local_bar</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Zero Bar</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="compost" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">recycling</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Compost</span></a></div></aside><main class="w-full pt-14 px-4 md:px-20 lg:px-24 pb-16 min-h-screen"><div class="max-w-window-max-width mx-auto mt-4 rounded-xl border border-black/20 bg-surface-white shadow-[0_24px_50px_-12px_rgba(25,30,20,0.45)] overflow-hidden"><div class="h-8 bg-window-frame px-3 flex items-center justify-between border-b border-black/10 select-none"><div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-[#ff5f56] border border-black/20 inline-block"></span><span class="w-3 h-3 rounded-full bg-[#ffbd2e] border border-black/20 inline-block"></span><span class="w-3 h-3 rounded-full bg-[#27c93f] border border-black/20 inline-block"></span></div><div class="font-code-sm text-label-micro text-on-surface-variant font-medium truncate max-w-sm sm:max-w-md">zero-runtime-os — 0.24.1-local-node — authoritative</div><div class="flex items-center gap-2 text-on-surface-variant text-[12px]"><span class="material-symbols-outlined text-[14px]">remove</span><span class="material-symbols-outlined text-[14px]">crop_square</span><span class="material-symbols-outlined text-[14px]">close</span></div></div><div class="bg-nav-cream px-4 py-2 border-b border-nav-border flex flex-wrap items-center justify-between gap-2"><nav class="flex items-center gap-1 overflow-x-auto" data-active-classes="bg-brand-orange text-on-primary font-bold shadow-sm rounded-md"><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="runtime" href="#">Desk</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="mission-control" href="#">Mission Control</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="network" href="#">Network</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="flight-recorder" href="#">Flight Recorder</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="airlock" href="#">Airlock</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="topology" href="#">Topology</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="switchboard" href="#">Switchboard</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="the-lab" href="#">The Lab</a></nav><div class="flex items-center gap-2 font-code-sm text-label-micro text-on-surface-variant"><span class="w-2 h-2 rounded-full bg-status-pr-green"></span><span>Storage: Local SQLite (Sync OK)</span></div></div><div class="p-6 lg:p-8 bg-surface-white"><div class="flex flex-col w-full font-body-md text-on-surface">
+<!-- Top Hero & Narrative Bar -->
+<div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 pb-6">
+<div class="flex flex-col gap-1.5">
+<div class="flex flex-wrap items-center gap-2.5">
+<h1 class="font-headline-lg text-headline-lg tracking-tight text-on-surface font-black">
+          Flight Recorder: Chronological Event & Evidence Explorer
+        </h1>
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-marker-yellow text-on-secondary-fixed font-code-sm text-code-sm font-bold shadow-sm border border-secondary/20">
+          Deterministic Event Ledger
+        </span>
+<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-tertiary-fixed text-on-tertiary-fixed font-code-sm text-label-micro">
+<span class="w-1.5 h-1.5 rounded-full bg-status-pr-green animate-ping"></span>
+          RING-0 LIVE
+        </span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-4xl leading-relaxed">
+        Dense chronological audit trail of every Ring-0 system event, causal decision, policy check, and memory mutation. Authoritative SQLite WAL replay engine with hardware-isolated attestation receipts.
+      </p>
+</div>
+<!-- Quick Ledger Operations -->
+<div class="flex items-center flex-wrap gap-2 shrink-0">
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-md transition-all shadow-sm active:translate-y-0.5" id="btn-verify-sha" type="button">
+<span class="material-symbols-outlined text-[16px] text-tertiary">verified_user</span>
+<span>Verify Merkle</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-md transition-all shadow-sm active:translate-y-0.5" type="button">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">file_download</span>
+<span>Export Evidence JSON</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-brand-orange hover:bg-brand-orange-hover text-on-primary font-label-md text-label-md transition-all shadow-[0_3px_0_0_#a83300] active:translate-y-0.5" id="btn-pause-stream" type="button">
+<span class="material-symbols-outlined text-[16px]">pause_circle</span>
+<span>Pause Recording</span>
+</button>
+</div>
+</div>
+<!-- Telemetry Sparkline & Metric KPI Blocks -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-3 pb-6">
+<div class="p-3.5 rounded-xl bg-card-cream shadow-sm flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-shadow">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-sm text-label-sm uppercase tracking-wider font-semibold">Events Ingested</span>
+<span class="material-symbols-outlined text-[18px] text-primary">dynamic_feed</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg font-black text-on-surface">14,892</span>
+<span class="font-code-sm text-label-micro text-status-pr-green font-bold">+128/min</span>
+</div>
+<span class="font-code-sm text-label-micro text-on-surface-variant mt-0.5">Today (PID 4109 session)</span>
+<div class="absolute right-0 bottom-0 opacity-15 pointer-events-none">
+<svg class="text-primary" fill="none" height="32" viewbox="0 0 70 32" width="70">
+<path d="M0 28 L10 24 L20 26 L30 14 L40 18 L50 8 L60 12 L70 2" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"></path>
+</svg>
+</div>
+</div>
+<div class="p-3.5 rounded-xl bg-card-cream shadow-sm flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-shadow">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-sm text-label-sm uppercase tracking-wider font-semibold">WAL Storage Rate</span>
+<span class="material-symbols-outlined text-[18px] text-secondary">database</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg font-black text-on-surface">4.8</span>
+<span class="font-label-md text-label-md text-on-surface-variant">KB/sec</span>
+</div>
+<span class="font-code-sm text-label-micro text-on-surface-variant mt-0.5">Ring buffer 34% primed</span>
+<div class="absolute right-0 bottom-0 opacity-15 pointer-events-none">
+<svg class="text-secondary" fill="none" height="32" viewbox="0 0 70 32" width="70">
+<path d="M0 20 L15 22 L25 10 L35 15 L50 5 L60 12 L70 6" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"></path>
+</svg>
+</div>
+</div>
+<div class="p-3.5 rounded-xl bg-card-cream shadow-sm flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-shadow">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-sm text-label-sm uppercase tracking-wider font-semibold">Intercepted Outliers</span>
+<span class="material-symbols-outlined text-[18px] text-error">explore</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg font-black text-error">2</span>
+<span class="font-label-sm text-label-micro px-1.5 py-0.5 rounded bg-error-container text-on-error-container font-bold">Airlock Held</span>
+</div>
+<span class="font-code-sm text-label-micro text-on-surface-variant mt-0.5">Policy Gate 03 triggered</span>
+<div class="absolute -right-1 -bottom-1 w-12 h-12 rounded-full bg-error-container/30 blur-md pointer-events-none"></div>
+</div>
+<div class="p-3.5 rounded-xl bg-card-cream shadow-sm flex flex-col justify-between relative overflow-hidden group hover:shadow-md transition-shadow">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-sm text-label-sm uppercase tracking-wider font-semibold">Causal Verification</span>
+<span class="material-symbols-outlined text-[18px] text-status-pr-green">security</span>
+</div>
+<div class="mt-2 flex items-baseline gap-2">
+<span class="font-headline-lg text-headline-lg font-black text-on-surface">100%</span>
+<span class="font-code-sm text-label-micro text-status-pr-green font-bold">Merkle Valid</span>
+</div>
+<span class="font-code-sm text-label-micro text-on-surface-variant mt-0.5">Blake3 epoch sync: 14:02:44</span>
+<div class="absolute right-0 bottom-0 opacity-20 pointer-events-none">
+<svg class="text-tertiary" fill="none" height="32" viewbox="0 0 70 32" width="70">
+<path d="M0 25 L12 20 L24 22 L36 12 L48 14 L60 4 L70 8" stroke="currentColor" stroke-linecap="round" stroke-width="2.5"></path>
+</svg>
+</div>
+</div>
+</div>
+<!-- Multi-parameter Control Scrubber Bar -->
+<div class="p-3 rounded-xl bg-surface-container-low shadow-sm flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 mb-4">
+<div class="flex flex-wrap items-center gap-2">
+<!-- Live Filter: Channel Select -->
+<div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface-white shadow-sm">
+<span class="font-code-sm text-label-micro text-on-surface-variant uppercase font-bold">Chan:</span>
+<select class="font-code-sm text-label-sm bg-transparent outline-none cursor-pointer text-on-surface font-semibold pr-1" id="channel-filter">
+<option value="all">All Channels (Ring-0..Ring-3)</option>
+<option selected="" value="airlock.egress">airlock.egress</option>
+<option value="wal.commit">wal.commit</option>
+<option value="synapse.ast">synapse.ast</option>
+<option value="ipc.socket">ipc.socket</option>
+<option value="enclave.sign">enclave.sign</option>
+<option value="telemetry.sensor">telemetry.sensor</option>
+</select>
+</div>
+<!-- Live Filter: Mission ID -->
+<div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface-white shadow-sm">
+<span class="font-code-sm text-label-micro text-on-surface-variant uppercase font-bold">Mission:</span>
+<select class="font-code-sm text-label-sm bg-transparent outline-none cursor-pointer text-on-surface font-semibold pr-1">
+<option>All Missions</option>
+<option selected="">#108 (Audit Outbound AST)</option>
+<option>#104 (Sync WAL Archive)</option>
+<option>#115 (Semantic Index)</option>
+<option>#099 (Cold Recovery)</option>
+</select>
+</div>
+<!-- Live Filter: Outcome -->
+<div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-surface-white shadow-sm">
+<span class="font-code-sm text-label-micro text-on-surface-variant uppercase font-bold">Status:</span>
+<select class="font-code-sm text-label-sm bg-transparent outline-none cursor-pointer text-on-surface font-semibold pr-1">
+<option>Any Outcome</option>
+<option>Quarantine Only</option>
+<option>Pass Only</option>
+<option>Indexed Only</option>
+<option>Consensus Only</option>
+</select>
+</div>
+<!-- Actor Search -->
+<div class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-surface-white shadow-sm">
+<span class="material-symbols-outlined text-[16px] text-on-surface-variant">search</span>
+<input class="font-code-sm text-label-sm bg-transparent outline-none placeholder:text-on-surface-variant/60 w-32 md:w-36" placeholder="Worker / Actor regex..." type="text"/>
+</div>
+</div>
+<!-- Time Scrubber & Live Stream Indicator -->
+<div class="flex items-center justify-between lg:justify-end gap-2 shrink-0">
+<div class="inline-flex rounded-lg bg-surface-white p-0.5 shadow-sm text-on-surface-variant font-label-sm text-label-sm">
+<button class="px-2 py-1 rounded bg-secondary-container text-on-secondary-fixed font-bold shadow-xs" type="button">Last 15m</button>
+<button class="px-2 py-1 rounded hover:text-on-surface" type="button">Last 1h</button>
+<button class="px-2 py-1 rounded hover:text-on-surface" type="button">Since Boot (PID 4109)</button>
+</div>
+<div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-tertiary-fixed text-on-tertiary-fixed font-code-sm text-label-micro font-bold shadow-xs">
+<span class="w-2 h-2 rounded-full bg-status-pr-green animate-pulse"></span>
+<span>RECORDER RUNNING</span>
+</div>
+</div>
+</div>
+<!-- Main Split Canvas: Dense Chronological Table + Evidence Inspector -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+<!-- Left Main Dense Chronological Event Log Table (7 Cols) -->
+<div class="lg:col-span-7 flex flex-col rounded-xl bg-card-cream shadow-md overflow-hidden">
+<!-- Table Top Toolbar -->
+<div class="px-4 py-3 bg-surface-container-high flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-brand-orange">schedule</span>
+<span class="font-headline-md text-label-md text-on-surface font-black uppercase tracking-wide">Ring-0 Event Chronology</span>
+<span class="px-2 py-0.5 rounded-full bg-surface-white font-code-sm text-label-micro text-on-surface-variant font-bold shadow-xs">6 Visible</span>
+</div>
+<div class="flex items-center gap-2">
+<button class="text-on-surface-variant hover:text-on-surface p-1" title="Column Layout" type="button">
+<span class="material-symbols-outlined text-[16px]">view_column</span>
+</button>
+<button class="text-on-surface-variant hover:text-on-surface p-1" title="Wrap Text" type="button">
+<span class="material-symbols-outlined text-[16px]">wrap_text</span>
+</button>
+</div>
+</div>
+<!-- Dense Table Grid -->
+<div class="w-full overflow-x-auto">
+<table class="w-full text-left font-code-sm text-body-sm select-text">
+<thead class="bg-surface-container-low text-on-surface-variant uppercase font-label-sm text-label-micro tracking-wider">
+<tr>
+<th class="py-2 px-3">Timestamp</th>
+<th class="py-2 px-2">Channel</th>
+<th class="py-2 px-2">Actor / Engine</th>
+<th class="py-2 px-2">Payload Digest</th>
+<th class="py-2 px-2">Outcome</th>
+<th class="py-2 px-3 text-right">Mission</th>
+</tr>
+</thead>
+<tbody class="text-on-surface">
+<!-- Row 1: Selected / Quarantine -->
+<tr class="bg-primary-fixed/30 hover:bg-primary-fixed/40 cursor-pointer transition-colors transition-transform duration-75">
+<td class="py-2.5 px-3 font-semibold text-primary flex items-center gap-1.5 whitespace-nowrap">
+<span class="w-1.5 h-1.5 rounded-full bg-brand-orange"></span>
+<span>14:02:44.110</span>
+</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-medium text-on-surface">airlock.egress</td>
+<td class="py-2.5 px-2 whitespace-nowrap text-on-surface-variant">executor-alpha</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-mono text-label-micro text-on-surface-variant">sha256:7fd4a8..</td>
+<td class="py-2.5 px-2 whitespace-nowrap">
+<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-error-container text-on-error-container font-label-sm text-label-micro font-black tracking-wide uppercase shadow-xs">
+                  QUARANTINE
+                </span>
+</td>
+<td class="py-2.5 px-3 whitespace-nowrap text-right font-medium text-primary">#108</td>
+</tr>
+<!-- Row 2: Pass -->
+<tr class="hover:bg-surface-container-low/80 cursor-pointer transition-colors">
+<td class="py-2.5 px-3 text-on-surface-variant flex items-center gap-1.5 whitespace-nowrap">
+<span class="w-1.5 h-1.5 rounded-full bg-status-pr-green"></span>
+<span>14:02:39.802</span>
+</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-medium text-on-surface">wal.commit</td>
+<td class="py-2.5 px-2 whitespace-nowrap text-on-surface-variant">sqlite-engine</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-mono text-label-micro text-on-surface-variant">wal:4199.txn</td>
+<td class="py-2.5 px-2 whitespace-nowrap">
+<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-micro font-bold uppercase shadow-xs">
+                  PASS
+                </span>
+</td>
+<td class="py-2.5 px-3 whitespace-nowrap text-right font-medium text-on-surface-variant">#104</td>
+</tr>
+<!-- Row 3: Indexed -->
+<tr class="hover:bg-surface-container-low/80 cursor-pointer transition-colors">
+<td class="py-2.5 px-3 text-on-surface-variant flex items-center gap-1.5 whitespace-nowrap">
+<span class="w-1.5 h-1.5 rounded-full bg-highlight-blue"></span>
+<span>14:02:12.338</span>
+</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-medium text-on-surface">synapse.ast</td>
+<td class="py-2.5 px-2 whitespace-nowrap text-on-surface-variant">parser-daemon</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-mono text-label-micro text-on-surface-variant">tree:9082.sym</td>
+<td class="py-2.5 px-2 whitespace-nowrap">
+<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-highlight-blue/20 text-on-surface font-label-sm text-label-micro font-bold uppercase shadow-xs">
+                  INDEXED
+                </span>
+</td>
+<td class="py-2.5 px-3 whitespace-nowrap text-right font-medium text-on-surface-variant">#115</td>
+</tr>
+<!-- Row 4: Pass Socket -->
+<tr class="hover:bg-surface-container-low/80 cursor-pointer transition-colors">
+<td class="py-2.5 px-3 text-on-surface-variant flex items-center gap-1.5 whitespace-nowrap">
+<span class="w-1.5 h-1.5 rounded-full bg-status-pr-green"></span>
+<span>14:01:55.912</span>
+</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-medium text-on-surface">ipc.socket</td>
+<td class="py-2.5 px-2 whitespace-nowrap text-on-surface-variant">macbook-host</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-mono text-label-micro text-on-surface-variant">pipe:z0-ipc</td>
+<td class="py-2.5 px-2 whitespace-nowrap">
+<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-tertiary-fixed text-on-tertiary-fixed font-label-sm text-label-micro font-bold uppercase shadow-xs">
+                  PASS
+                </span>
+</td>
+<td class="py-2.5 px-3 whitespace-nowrap text-right font-medium text-on-surface-variant">System</td>
+</tr>
+<!-- Row 5: Consensus -->
+<tr class="hover:bg-surface-container-low/80 cursor-pointer transition-colors">
+<td class="py-2.5 px-3 text-on-surface-variant flex items-center gap-1.5 whitespace-nowrap">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>14:01:40.104</span>
+</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-medium text-on-surface">enclave.sign</td>
+<td class="py-2.5 px-2 whitespace-nowrap text-on-surface-variant">zero-root</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-mono text-label-micro text-on-surface-variant">ed25519:e48..</td>
+<td class="py-2.5 px-2 whitespace-nowrap">
+<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-secondary-container text-on-secondary-fixed font-label-sm text-label-micro font-bold uppercase shadow-xs">
+                  CONSENSUS
+                </span>
+</td>
+<td class="py-2.5 px-3 whitespace-nowrap text-right font-medium text-on-surface-variant">#108</td>
+</tr>
+<!-- Row 6: Sensor Stream -->
+<tr class="hover:bg-surface-container-low/80 cursor-pointer transition-colors">
+<td class="py-2.5 px-3 text-on-surface-variant flex items-center gap-1.5 whitespace-nowrap">
+<span class="w-1.5 h-1.5 rounded-full bg-surface-dim"></span>
+<span>14:01:15.002</span>
+</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-medium text-on-surface">telemetry.sensor</td>
+<td class="py-2.5 px-2 whitespace-nowrap text-on-surface-variant">terrarium-04</td>
+<td class="py-2.5 px-2 whitespace-nowrap font-mono text-label-micro text-on-surface-variant">uart:4812</td>
+<td class="py-2.5 px-2 whitespace-nowrap">
+<span class="inline-flex items-center px-2 py-0.5 rounded-md bg-surface-container-high text-on-surface-variant font-label-sm text-label-micro font-bold uppercase shadow-xs">
+                  INGESTED
+                </span>
+</td>
+<td class="py-2.5 px-3 whitespace-nowrap text-right font-medium text-on-surface-variant">Sensors</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Table Bottom Auxiliary Status -->
+<div class="px-4 py-2.5 bg-surface-container-low flex flex-wrap items-center justify-between text-on-surface-variant font-code-sm text-label-micro">
+<div class="flex items-center gap-3">
+<span>Buffer: 100,000 max ring capacity</span>
+<span>Dropped frames: 0</span>
+</div>
+<div class="flex items-center gap-2">
+<span>Auto-scroll pinned to HEAD</span>
+<span class="material-symbols-outlined text-[14px] text-status-pr-green">push_pin</span>
+</div>
+</div>
+</div>
+<!-- Right Detailed Evidence Inspector Panel (5 Cols) -->
+<div class="lg:col-span-5 flex flex-col gap-4">
+<!-- Primary Evidence Card -->
+<div class="p-5 rounded-xl bg-card-cream shadow-md flex flex-col gap-4 relative overflow-hidden">
+<!-- Header & Action Badge -->
+<div class="flex items-start justify-between gap-2">
+<div class="flex flex-col">
+<div class="flex items-center gap-2">
+<span class="font-headline-md text-headline-md font-black text-on-surface tracking-tight">
+                #EVT-4109-082
+              </span>
+<span class="px-2 py-0.5 rounded bg-error-container text-on-error-container font-label-sm text-label-micro font-black uppercase">
+                QUARANTINE
+              </span>
+</div>
+<span class="font-code-sm text-label-micro text-on-surface-variant">
+              Recorded at 14:02:44.110 UTC+0 • Mission #108
+            </span>
+</div>
+<!-- Micro Badge -->
+<div class="w-8 h-8 rounded-lg bg-surface-container-high flex items-center justify-center text-primary shadow-xs">
+<span class="material-symbols-outlined text-[20px]">policy</span>
+</div>
+</div>
+<!-- Causal DAG Chain Trail -->
+<div class="flex flex-col gap-2 p-3 rounded-lg bg-surface-container-low">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-micro uppercase font-bold text-on-surface-variant tracking-wider">
+              Causal Execution Chain
+            </span>
+<span class="font-code-sm text-label-micro text-primary font-semibold">Policy Gate #03</span>
+</div>
+<div class="flex flex-col gap-2 font-body-sm text-body-sm text-on-surface">
+<div class="flex items-start gap-2">
+<span class="w-5 h-5 rounded-full bg-surface-white text-secondary font-bold text-center text-label-micro leading-5 shrink-0 shadow-xs">1</span>
+<span>Triggered by <code class="px-1.5 py-0.5 rounded bg-surface-white font-code-sm text-label-micro font-bold">executor-alpha</code> AST parser dispatch</span>
+</div>
+<div class="flex items-start gap-2">
+<span class="w-5 h-5 rounded-full bg-surface-white text-secondary font-bold text-center text-label-micro leading-5 shrink-0 shadow-xs">2</span>
+<span>Outbound regex matched local credential signatures</span>
+</div>
+<div class="flex items-start gap-2">
+<span class="w-5 h-5 rounded-full bg-error text-on-error font-bold text-center text-label-micro leading-5 shrink-0 shadow-xs">3</span>
+<span class="font-semibold text-error">Buffer quarantined. Zero bytes transmitted over NIC.</span>
+</div>
+</div>
+</div>
+<!-- Raw Payload Syntax Box (Clean Light Monospaced) -->
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between text-on-surface-variant">
+<span class="font-label-sm text-label-micro uppercase font-bold tracking-wider">Raw Intercept Payload</span>
+<span class="font-code-sm text-label-micro">application/json-ast</span>
+</div>
+<div class="p-3.5 rounded-lg bg-surface-container-highest/60 text-on-surface font-code-sm text-code-sm leading-relaxed overflow-x-auto shadow-inner select-text">
+<div><span class="text-on-surface-variant font-bold">"destination":</span> <span class="text-brand-orange font-semibold">"https://api.anthropic.com/v1/messages"</span>,</div>
+<div><span class="text-on-surface-variant font-bold">"withheld_secrets":</span> [</div>
+<div class="pl-4 text-error font-bold">"~/.ssh/known_hosts",</div>
+<div class="pl-4 text-error font-bold">"API_KEY_TMP"</div>
+<div>],</div>
+<div><span class="text-on-surface-variant font-bold">"payload_token_count":</span> <span class="text-highlight-blue font-bold">1420</span>,</div>
+<div><span class="text-on-surface-variant font-bold">"enclave_nonce":</span> <span class="text-secondary font-bold">0x8892fbc</span>,</div>
+<div><span class="text-on-surface-variant font-bold">"taint_flags":</span> [<span class="text-on-surface-variant font-bold">"FS_LEAK_PREVENTED"</span>]</div>
+</div>
+</div>
+<!-- Cryptographic Receipt Verification -->
+<div class="p-3 rounded-lg bg-tertiary-fixed/30 flex flex-col gap-1.5">
+<div class="flex items-center justify-between text-on-tertiary-fixed">
+<span class="font-label-sm text-label-micro uppercase font-bold tracking-wider flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">lock</span>
+              Cryptographic Receipt
+            </span>
+<span class="font-code-sm text-label-micro font-bold text-status-pr-green flex items-center gap-1">
+<span class="w-1.5 h-1.5 rounded-full bg-status-pr-green"></span>
+              Enclave Signed
+            </span>
+</div>
+<p class="font-code-sm text-label-micro text-on-surface break-all">
+<span class="text-on-surface-variant font-bold">Blake3:</span> e83b4c901844a298bfd32cb098f98aa124b89dcfa3662a01490218
+          </p>
+<div class="flex items-center justify-between text-on-surface-variant font-code-sm text-label-micro pt-1">
+<span>Signer: zero-root (Secure Enclave)</span>
+<span class="font-bold text-tertiary">HW Attested</span>
+</div>
+</div>
+<!-- Inspector Action Drawer -->
+<div class="grid grid-cols-3 gap-2 pt-1">
+<button class="px-2 py-2 rounded-lg bg-brand-orange hover:bg-brand-orange-hover text-on-primary font-label-md text-label-sm font-bold transition-all shadow-[0_2px_0_0_#a83300] active:translate-y-0.5 text-center flex flex-col items-center justify-center gap-1" type="button">
+<span class="material-symbols-outlined text-[18px]">door_sliding</span>
+<span class="truncate">Airlock Intercept</span>
+</button>
+<button class="px-2 py-2 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-sm font-semibold transition-all shadow-xs active:translate-y-0.5 text-center flex flex-col items-center justify-center gap-1" type="button">
+<span class="material-symbols-outlined text-[18px] text-secondary">hub</span>
+<span class="truncate">Causal DAG</span>
+</button>
+<button class="px-2 py-2 rounded-lg bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-sm font-semibold transition-all shadow-xs active:translate-y-0.5 text-center flex flex-col items-center justify-center gap-1" type="button">
+<span class="material-symbols-outlined text-[18px] text-status-pr-green">done_all</span>
+<span class="truncate">Mark Audited</span>
+</button>
+</div>
+</div>
+<!-- Quick Causal Visualizer Sub-card -->
+<div class="p-4 rounded-xl bg-card-cream shadow-sm flex items-center justify-between">
+<div class="flex items-center gap-3">
+<div class="w-9 h-9 rounded-lg bg-marker-yellow text-on-secondary-fixed flex items-center justify-center shrink-0 shadow-xs">
+<span class="material-symbols-outlined text-[20px]">account_tree</span>
+</div>
+<div class="flex flex-col">
+<span class="font-label-md text-label-sm font-bold text-on-surface">Merkle Forest Partition</span>
+<span class="font-code-sm text-label-micro text-on-surface-variant">Epoch #810 • 14,892 verified leaf nodes</span>
+</div>
+</div>
+<button class="px-3 py-1 rounded-md bg-surface-white hover:bg-surface-container-high text-on-surface font-label-sm text-label-micro font-bold shadow-xs" type="button">
+          Inspect Tree
+        </button>
+</div>
+</div>
+</div>
+</div>
+<script>
+  // Simple micro-interaction for flight recorder stream toggle
+  (function() {
+    const pauseBtn = document.getElementById('btn-pause-stream');
+    const verifyBtn = document.getElementById('btn-verify-sha');
+    let isPaused = false;
+
+    if (pauseBtn) {
+      pauseBtn.addEventListener('click', function() {
+        isPaused = !isPaused;
+        if (isPaused) {
+          pauseBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">play_circle</span><span>Resume Recording</span>';
+          pauseBtn.classList.remove('bg-brand-orange', 'hover:bg-brand-orange-hover');
+          pauseBtn.classList.add('bg-secondary-container', 'hover:bg-brand-amber', 'text-on-secondary-fixed');
+        } else {
+          pauseBtn.innerHTML = '<span class="material-symbols-outlined text-[16px]">pause_circle</span><span>Pause Recording</span>';
+          pauseBtn.classList.remove('bg-secondary-container', 'hover:bg-brand-amber', 'text-on-secondary-fixed');
+          pauseBtn.classList.add('bg-brand-orange', 'hover:bg-brand-orange-hover', 'text-on-primary');
+        }
+      });
+    }
+
+    if (verifyBtn) {
+      verifyBtn.addEventListener('click', function() {
+        const originalText = verifyBtn.innerHTML;
+        verifyBtn.innerHTML = '<span class="material-symbols-outlined text-[16px] text-status-pr-green animate-spin">sync</span><span>Verifying Blake3...</span>';
+        setTimeout(function() {
+          verifyBtn.innerHTML = '<span class="material-symbols-outlined text-[16px] text-status-pr-green">check_circle</span><span>Merkle Tree OK</span>';
+          setTimeout(function() {
+            verifyBtn.innerHTML = originalText;
+          }, 2000);
+        }, 600);
+      });
+    }
+  })();
+</script></div></div></main><aside class="fixed bottom-4 right-4 z-40 max-w-xs bg-surface-white rounded-xl p-3.5 border border-nav-border shadow-[0_12px_28px_rgba(0,0,0,0.14)]"><div class="flex items-start gap-3"><div class="w-7 h-7 rounded-lg bg-marker-yellow text-on-secondary-fixed flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-[16px]">thumb_up</span></div><div class="flex-1"><div class="flex items-center justify-between"><span class="font-label-md text-label-sm font-bold text-on-surface">Runtime Advisory</span><button class="text-on-surface-variant hover:text-on-surface" type="button"><span class="material-symbols-outlined text-[14px]">close</span></button></div><p class="font-body-sm text-body-sm text-on-surface-variant mt-1 leading-snug">Deterministic local execution verified. All event pipelines active.</p></div></div></aside><footer class="w-full bg-surface-white border-t border-nav-border py-4"><div class="max-w-window-max-width mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 font-label-sm text-label-sm text-on-surface-variant"><span>© 2025 Project Zero. An irreverent PostHog runtime environment.</span><div class="flex items-center gap-4"><a class="hover:text-on-surface" href="#">Status</a><a class="hover:text-on-surface" href="#">Telemetry</a><a class="hover:text-on-surface" href="#">Source (Local)</a></div></div></footer></body></html>

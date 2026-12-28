@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&amp;family=JetBrains+Mono:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}.dot-pattern{background-color:#8c9e82;background-image:radial-gradient(#7a8c70 1.5px,transparent 1.5px);background-size:24px 24px;}.window-shadow{box-shadow:0 24px 48px -12px rgba(25,30,20,0.35),0 0 0 1px rgba(0,0,0,0.14);}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config={darkMode:"class",theme:{extend:{"colors":{"inverse-on-surface":"#f0f0f7","outline":"#907066","brand-amber":"#e9a014","on-primary-fixed-variant":"#832600","window-frame":"#ced8c4","surface-container":"#ededf4","brand-amber-hover":"#d6900f","surface-white":"#ffffff","on-secondary-container":"#6c4700","tertiary-fixed-dim":"#b9ccae","surface-container-lowest":"#ffffff","on-secondary-fixed":"#291800","secondary":"#815600","on-surface-variant":"#5c4038","surface":"#f9f9ff","window-canvas":"#dbe3d3","outline-variant":"#e5beb2","on-error":"#ffffff","surface-container-low":"#f3f3fa","on-tertiary-fixed":"#111f0c","background":"#f9f9ff","nav-border":"#ded7ca","on-primary-fixed":"#390b00","on-tertiary":"#ffffff","surface-bright":"#f9f9ff","error-container":"#ffdad6","secondary-fixed":"#ffddb1","surface-dim":"#d9d9e0","primary-fixed-dim":"#ffb59d","status-pr-green":"#10b981","inverse-primary":"#ffb59d","tertiary-fixed":"#d5e8c9","on-secondary":"#ffffff","canvas-tan":"#e9e3d7","on-surface":"#191c20","surface-container-high":"#e7e8ee","marker-yellow":"#f7df94","tertiary-container":"#687a5f","card-cream":"#faf8f5","on-tertiary-container":"#f8ffef","desktop-grass":"#8c9e82","inverse-surface":"#2e3036","surface-container-highest":"#e2e2e9","secondary-container":"#feb22b","primary":"#a83300","surface-variant":"#e2e2e9","on-tertiary-fixed-variant":"#3b4b34","on-secondary-fixed-variant":"#624000","on-background":"#191c20","on-primary-container":"#fffbff","on-error-container":"#93000a","brand-orange":"#f54e00","surface-tint":"#ac3400","highlight-blue":"#3b82f6","brand-orange-hover":"#e04700","error-red":"#dc2626","primary-container":"#d24200","nav-cream":"#f3ecdf","secondary-fixed-dim":"#ffba49","error":"#ba1a1a","on-primary":"#ffffff","primary-fixed":"#ffdbd0","tertiary":"#506148"},"borderRadius":{"DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","full":"9999px"},"spacing":{"gutter-lg":"1.5rem","gutter-md":"1rem","desktop-dock-width":"6rem","gutter-sm":"0.5rem","gutter-xl":"2.5rem","window-max-width":"63.75rem","gutter-xs":"0.25rem","viewport-max-width":"90rem"},"fontFamily":{"headline-xl-mobile":["Inter"],"body-lg":["Inter"],"headline-xl":["Inter"],"body-md":["Inter"],"label-sm":["Inter"],"label-md":["Inter"],"headline-lg":["Inter"],"headline-md":["Inter"],"label-micro":["Inter"],"code-sm":["JetBrains Mono"],"body-sm":["Inter"]},"fontSize":{"headline-xl-mobile":["30px",{"lineHeight":"34px","letterSpacing":"-0.02em","fontWeight":"900"}],"body-lg":["18px",{"lineHeight":"28px","fontWeight":"500"}],"headline-xl":["42px",{"lineHeight":"48px","letterSpacing":"-0.03em","fontWeight":"900"}],"body-md":["14px",{"lineHeight":"22px","fontWeight":"400"}],"label-sm":["11px",{"lineHeight":"14px","fontWeight":"600"}],"label-md":["13px",{"lineHeight":"16px","fontWeight":"600"}],"headline-lg":["24px",{"lineHeight":"30px","letterSpacing":"-0.02em","fontWeight":"800"}],"headline-md":["20px",{"lineHeight":"26px","letterSpacing":"-0.01em","fontWeight":"700"}],"label-micro":["9px",{"lineHeight":"12px","letterSpacing":"0.04em","fontWeight":"700"}],"code-sm":["11px",{"lineHeight":"16px","fontWeight":"500"}],"body-sm":["12px",{"lineHeight":"18px","fontWeight":"400"}]}}}};</script></head><body class="dot-pattern text-on-surface min-h-screen relative overflow-x-hidden select-none"><header class="fixed top-0 left-0 w-full z-50 bg-nav-cream border-b border-nav-border shadow-[0_2px_8px_rgba(0,0,0,0.06)]"><div class="h-12 w-full px-4 flex items-center justify-between"><div class="flex items-center gap-6"><div class="flex items-center gap-2.5"><div class="w-7 h-7 bg-brand-orange text-surface-white rounded-lg flex items-center justify-center font-headline-md text-headline-md shadow-sm border border-black/20"><span class="material-symbols-outlined text-[18px]">terminal</span></div><div class="flex flex-col"><div class="flex items-center gap-1.5"><span class="font-headline-md text-headline-md text-on-surface tracking-tight leading-none">Project Zero</span><span class="px-1.5 py-0.5 rounded bg-marker-yellow text-on-surface font-label-micro text-label-micro uppercase">node</span></div></div></div><nav class="hidden xl:flex items-center gap-1 bg-canvas-tan/60 p-1 rounded-lg border border-nav-border" data-active-classes="bg-brand-orange text-surface-white font-bold rounded shadow-sm"><a aria-current="page" class="px-3 py-1 transition-colors bg-brand-orange text-surface-white font-bold rounded shadow-sm" data-path="runtime" href="#">Runtime</a><a class="px-3 py-1 font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="enclaves" href="#">Enclaves</a><a class="px-3 py-1 font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="airlock" href="#">Airlock</a><a class="px-3 py-1 font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="topology" href="#">Topology</a><a class="px-3 py-1 font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="synapse" href="#">Synapse</a><a class="px-3 py-1 font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="logs" href="#">Logs</a><a class="px-3 py-1 font-label-md text-label-md text-on-surface-variant hover:text-on-surface transition-colors" data-path="docs" href="#">Docs</a></nav></div><div class="flex items-center gap-4"><div class="hidden lg:flex items-center gap-2 px-3 py-1 rounded bg-surface-white/80 border border-nav-border font-code-sm text-code-sm text-on-surface"><span class="w-2 h-2 rounded-full bg-status-pr-green animate-pulse"></span><span>macbook-pro.local</span><span class="text-outline">•</span><span>pid: 4109</span><span class="text-outline">•</span><span class="text-brand-orange font-semibold">zerod 0.24.1 (100% local)</span></div><button class="px-3 py-1.5 rounded bg-brand-orange hover:bg-brand-orange-hover text-surface-white font-label-md text-label-md border-b-2 border-black/30 shadow-sm transition-transform active:translate-y-0.5 flex items-center gap-1.5"><span class="material-symbols-outlined text-[16px]">bolt</span><span>Dispatch Mission</span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><div class="fixed left-2 top-16 bottom-4 w-20 hidden lg:flex flex-col items-center gap-4 py-2 z-10 overflow-y-auto"><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">desktop_windows</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Desk</span></div><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">tune</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Mission Control</span></div><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">hub</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Network</span></div><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">fiber_manual_record</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Flight Recorder</span></div><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">lock</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Airlock</span></div><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">inventory_2</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Archive</span></div><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">layers</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Work Surface</span></div></div><div class="fixed right-2 top-16 bottom-4 w-20 hidden lg:flex flex-col items-center gap-4 py-2 z-10 overflow-y-auto"><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-marker-yellow border border-black/20 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/40 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">memory</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Z0 Core</span></div><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">call_split</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Switchboard</span></div><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">science</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">The Lab</span></div><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">dns</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Machine Room</span></div><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">space_bar</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Zero Bar</span></div><div class="group flex flex-col items-center gap-1 cursor-pointer w-full"><div class="w-12 h-12 rounded-xl bg-card-cream border border-black/15 shadow-sm flex items-center justify-center group-hover:scale-105 group-hover:border-black/30 transition-transform"><span class="material-symbols-outlined text-on-surface text-[24px]">delete</span></div><span class="font-label-micro text-label-micro text-surface-white font-semibold drop-shadow-sm group-hover:underline text-center">Compost</span></div></div><main class="w-full pt-12 pb-16 px-4 md:px-24"><div class="max-w-[1020px] mx-auto mt-4 rounded-xl bg-card-cream border-[1.5px] border-black/30 window-shadow overflow-hidden"><div class="h-8 bg-window-frame border-b border-black/15 px-3 flex items-center justify-between select-none"><div class="flex items-center gap-1.5"><div class="w-3 h-3 rounded-full bg-error-red border border-black/20"></div><div class="w-3 h-3 rounded-full bg-brand-amber border border-black/20"></div><div class="w-3 h-3 rounded-full bg-status-pr-green border border-black/20"></div></div><div class="flex items-center gap-2 font-code-sm text-code-sm text-on-surface font-medium"><span class="material-symbols-outlined text-[14px] text-outline">terminal</span><span>zero-runtime-os — 0.24.1-local-node — authoritative</span></div><div class="flex items-center gap-2 text-on-surface-variant font-code-sm"><span class="hover:text-on-surface cursor-pointer">─</span><span class="hover:text-on-surface cursor-pointer">□</span><span class="hover:text-on-surface cursor-pointer">✕</span></div></div><div class="bg-surface-white border-b border-nav-border px-4 py-2 flex items-center justify-between"><div class="flex items-center gap-1"><a class="px-3 py-1 rounded bg-brand-orange text-surface-white font-label-md text-label-md font-bold shadow-sm" href="#">Desk</a><a class="px-3 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-md text-label-md" href="#">Mission Control</a><a class="px-3 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-md text-label-md" href="#">Network</a><a class="px-3 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-md text-label-md" href="#">Airlock</a><a class="px-3 py-1 rounded text-on-surface-variant hover:text-on-surface font-label-md text-label-md" href="#">Work Surface</a></div><div class="flex items-center gap-2 font-code-sm text-code-sm text-outline"><span class="w-2 h-2 rounded-full bg-status-pr-green"></span><span>LOCAL_STORAGE_PERSISTENT</span></div></div><div class="p-6 min-h-[580px] bg-surface-white"><div class="flex flex-col w-full text-on-surface">
+<div class="flex flex-col gap-6 w-full">
+<div class="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-surface-container-low p-3 rounded-lg shadow-sm">
+<div class="flex items-center gap-2">
+<span class="inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-status-pr-green ring-4 ring-status-pr-green/20 animate-pulse"></span>
+<span class="font-code-sm text-code-sm font-semibold text-on-surface">Runtime Daemon:</span>
+<span class="font-label-sm text-label-sm px-2 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed font-bold uppercase tracking-wider">100% Deterministic Local Mode</span>
+</div>
+<div class="flex items-center gap-2 font-code-sm text-code-sm text-on-surface-variant">
+<span class="px-2 py-0.5 rounded bg-surface-white text-on-surface shadow-xs font-semibold">pid: 4109</span>
+<span>•</span>
+<span class="text-status-pr-green font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">lock</span> WAL Encrypted
+        </span>
+<span>•</span>
+<span>0ms Cloud Ingress</span>
+</div>
+</div>
+<div class="flex flex-col gap-2">
+<div class="flex items-baseline flex-wrap gap-2">
+<h1 class="font-headline-xl text-headline-xl text-on-surface tracking-tight">
+          Local Personal Runtime:
+        </h1>
+<span class="inline-block px-3 py-1 rounded bg-secondary-container text-on-secondary-container font-headline-xl text-headline-xl transform -rotate-1 shadow-xs">
+          Authoritative
+        </span>
+<span class="font-headline-xl text-headline-xl text-on-surface">
+          &amp; Operational
+        </span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-3xl">
+        Deterministic local actor runtime executing locally on Apple M-Series bare metal. Zero external dependencies, unmediated SQLite state replication, fail-closed socket airlock.
+      </p>
+</div>
+<div class="bg-card-cream p-3.5 rounded-xl shadow-md flex flex-col gap-3">
+<div class="flex items-center gap-2 bg-surface-white rounded-lg px-3 py-2 shadow-xs focus-within:ring-2 focus-within:ring-brand-orange transition-all">
+<span class="material-symbols-outlined text-primary text-[20px]">terminal</span>
+<input class="flex-1 bg-transparent font-code-sm text-code-sm text-on-surface focus:outline-none placeholder-outline" id="zero-command-input" type="text" value="Audit outbound token payloads in Airlock and verify cold SQLite hash"/>
+<kbd class="hidden sm:inline-flex items-center gap-0.5 px-2 py-1 rounded bg-surface-container font-code-sm text-code-sm text-on-surface-variant font-bold shadow-xs">
+          ⌘K
+        </kbd>
+<button class="px-4 py-1.5 rounded bg-brand-orange hover:bg-brand-orange-hover text-surface-white font-label-md text-label-md font-bold shadow-sm transition-transform active:translate-y-0.5 flex items-center gap-1.5 cursor-pointer" onclick="triggerIntentResolution()">
+<span class="material-symbols-outlined text-[16px]">play_arrow</span>
+<span>Resolve Intent</span>
+</button>
+</div>
+<div class="flex items-center gap-2 flex-wrap font-label-sm text-label-sm">
+<span class="text-on-surface-variant font-bold uppercase tracking-wider text-[10px]">Quick Telemetry Dispatch:</span>
+<button class="px-2.5 py-1 rounded-full bg-surface-white hover:bg-marker-yellow text-on-surface transition-colors shadow-xs flex items-center gap-1 cursor-pointer" onclick="dispatchTag('Sync SQLite WAL')">
+<span class="material-symbols-outlined text-[12px] text-brand-orange">database</span>
+          Sync SQLite WAL
+        </button>
+<button class="px-2.5 py-1 rounded-full bg-surface-white hover:bg-marker-yellow text-on-surface transition-colors shadow-xs flex items-center gap-1 cursor-pointer" onclick="dispatchTag('Verify Airlock Leases')">
+<span class="material-symbols-outlined text-[12px] text-error">verified_user</span>
+          Verify Airlock Leases
+        </button>
+<button class="px-2.5 py-1 rounded-full bg-surface-white hover:bg-marker-yellow text-on-surface transition-colors shadow-xs flex items-center gap-1 cursor-pointer" onclick="dispatchTag('Inspect Executor-Alpha')">
+<span class="material-symbols-outlined text-[12px] text-primary">format_h4</span>
+          Inspect Executor-Alpha
+        </button>
+<button class="px-2.5 py-1 rounded-full bg-surface-white hover:bg-marker-yellow text-on-surface transition-colors shadow-xs flex items-center gap-1 cursor-pointer" onclick="dispatchTag('Consensus Graph Delta')">
+<span class="material-symbols-outlined text-[12px] text-tertiary">hub</span>
+          Consensus Graph Delta
+        </button>
+</div>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+<div class="bg-surface-white p-4 rounded-xl shadow-md flex flex-col justify-between hover:shadow-lg transition-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-bold text-on-surface-variant uppercase tracking-wider">Active Missions</span>
+<span class="font-label-micro text-label-micro px-2 py-0.5 rounded-full bg-tertiary-fixed text-on-tertiary-fixed font-black">100% LOCAL</span>
+</div>
+<div class="my-2">
+<div class="font-headline-lg text-headline-lg text-on-surface font-black">
+            3 Running <span class="text-error font-bold text-body-md">/ 1 Blocked</span>
+</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Ring-0 autonomous dispatch</div>
+</div>
+<div class="w-full bg-surface-container rounded-full h-1.5 overflow-hidden">
+<div class="bg-brand-orange h-full rounded-full" style="width: 75%"></div>
+</div>
+</div>
+<div class="bg-surface-white p-4 rounded-xl shadow-md flex flex-col justify-between hover:shadow-lg transition-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-bold text-on-surface-variant uppercase tracking-wider">Executors &amp; Mesh</span>
+<span class="flex items-center gap-1 text-status-pr-green font-code-sm text-code-sm font-bold">
+<span class="w-2 h-2 rounded-full bg-status-pr-green"></span> 6/6 OK
+          </span>
+</div>
+<div class="my-2">
+<div class="font-headline-lg text-headline-lg text-on-surface font-black">
+            6 Healthy <span class="text-outline font-normal text-body-md">/ 0 Fault</span>
+</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Rust native thread worker pool</div>
+</div>
+<div class="flex items-center gap-1 font-code-sm text-label-micro text-on-surface-variant">
+<span class="px-1.5 py-0.5 rounded bg-surface-container">alpha</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container">beta</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container">gamma</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container">causal-01</span>
+</div>
+</div>
+<div class="bg-surface-white p-4 rounded-xl shadow-md flex flex-col justify-between hover:shadow-lg transition-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-bold text-on-surface-variant uppercase tracking-wider">Airlock Intercept</span>
+<span class="font-label-micro text-label-micro px-2 py-0.5 rounded-full bg-error-container text-on-error-container font-black">FAIL-CLOSED</span>
+</div>
+<div class="my-2">
+<div class="font-headline-lg text-headline-lg text-error font-black flex items-baseline gap-2">
+            2 Quarantined
+          </div>
+<div class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">Outbound egress socket held</div>
+</div>
+<div class="font-code-sm text-code-sm text-on-surface-variant truncate">
+          api.anthropic.com • raw AST
+        </div>
+</div>
+<div class="bg-surface-white p-4 rounded-xl shadow-md flex flex-col justify-between hover:shadow-lg transition-shadow">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-bold text-on-surface-variant uppercase tracking-wider">Cloud Avoidance</span>
+<span class="font-label-micro text-label-micro px-2 py-0.5 rounded-full bg-marker-yellow text-on-surface font-black">96% LOCAL</span>
+</div>
+<div class="my-2">
+<div class="font-headline-lg text-headline-lg text-on-surface font-black">
+            $0.42 <span class="text-status-pr-green font-bold text-body-md">/ $14.20 Saved</span>
+</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant mt-0.5">38,910 tokens synthesized in-node</div>
+</div>
+<div class="font-code-sm text-label-micro text-on-surface-variant flex items-center justify-between">
+<span>Inference: llama.cpp</span>
+<span class="text-brand-orange font-bold">104.2 t/s</span>
+</div>
+</div>
+</div>
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+<div class="lg:col-span-7 flex flex-col gap-6">
+<div class="bg-surface-white rounded-xl shadow-md overflow-hidden">
+<div class="bg-surface-container-low px-4 py-3 flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-brand-orange text-[18px]">priority_high</span>
+<span class="font-headline-md text-headline-md text-on-surface font-bold">Missions Requiring Attention &amp; Active Goals</span>
+</div>
+<span class="px-2 py-0.5 rounded bg-surface-white text-on-surface font-code-sm text-code-sm font-bold shadow-xs">
+              4 TOTAL
+            </span>
+</div>
+<div class="p-4 flex flex-col gap-3">
+<div class="p-4 rounded-lg bg-surface-container-low shadow-sm flex flex-col gap-3 transition-colors">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-code-sm text-code-sm font-bold px-2 py-0.5 rounded bg-error-container text-on-error-container">
+                    NEEDS INPUT
+                  </span>
+<span class="font-code-sm text-code-sm font-bold text-on-surface">#108</span>
+<span class="font-label-md text-label-md font-bold text-on-surface">
+                    Audit Outbound AST Payloads in Airlock Egress
+                  </span>
+</div>
+<span class="font-code-sm text-code-sm text-error font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">shield</span> Quarantined
+                </span>
+</div>
+<div class="bg-surface-white p-3 rounded shadow-xs font-code-sm text-code-sm flex flex-col gap-1">
+<div class="flex justify-between text-on-surface-variant">
+<span>Destination Target:</span>
+<span class="text-on-surface font-semibold">https://api.anthropic.com:443/v1/messages</span>
+</div>
+<div class="flex justify-between text-on-surface-variant">
+<span>Intercept Reason:</span>
+<span class="text-error font-bold">Unredacted AST dump (1,420 tokens with local file paths)</span>
+</div>
+<div class="flex justify-between text-on-surface-variant">
+<span>SHA256 Payload Hash:</span>
+<span class="text-on-surface font-mono">e83b4c901844...62a0</span>
+</div>
+</div>
+<div class="flex items-center justify-end gap-2 pt-1">
+<button class="px-3 py-1.5 rounded bg-surface-white hover:bg-surface-container text-on-surface font-label-md text-label-md font-bold shadow-xs transition-colors cursor-pointer" onclick="revokeMission(108)">
+                  Scrub &amp; Revoke
+                </button>
+<button class="px-3.5 py-1.5 rounded bg-brand-orange hover:bg-brand-orange-hover text-surface-white font-label-md text-label-md font-bold shadow-sm transition-transform active:translate-y-0.5 cursor-pointer flex items-center gap-1" onclick="approveMission(108)">
+<span class="material-symbols-outlined text-[16px]">verified</span>
+                  Approve Leased Token
+                </button>
+</div>
+</div>
+<div class="p-4 rounded-lg bg-surface-white shadow-sm flex flex-col gap-3">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-code-sm text-code-sm font-bold px-2 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed">
+                    RUNNING
+                  </span>
+<span class="font-code-sm text-code-sm font-bold text-on-surface">#104</span>
+<span class="font-label-md text-label-md font-bold text-on-surface">
+                    Sync Local WAL SQLite to Encrypted Cold Archive
+                  </span>
+</div>
+<span class="font-code-sm text-code-sm text-status-pr-green font-bold">
+                  74% Complete
+                </span>
+</div>
+<div class="w-full bg-surface-container rounded-full h-2 overflow-hidden">
+<div class="bg-status-pr-green h-full rounded-full transition-all duration-300" style="width: 74%"></div>
+</div>
+<div class="flex items-center justify-between text-on-surface-variant font-code-sm text-code-sm">
+<span class="flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">terminal</span> Executor: causal-worker-01
+                </span>
+<span class="font-semibold text-on-surface">Throughput: 88.4 MB/s (Direct NVMe)</span>
+</div>
+</div>
+<div class="p-4 rounded-lg bg-surface-white shadow-sm flex flex-col gap-2 opacity-85">
+<div class="flex items-start justify-between gap-2">
+<div class="flex items-center gap-2 flex-wrap">
+<span class="font-code-sm text-code-sm font-bold px-2 py-0.5 rounded bg-surface-container-high text-on-surface-variant">
+                    PLANNING
+                  </span>
+<span class="font-code-sm text-code-sm font-bold text-on-surface">#112</span>
+<span class="font-label-md text-label-md font-bold text-on-surface">
+                    Compile Rust Native Binary for Terrarium Sensor Node
+                  </span>
+</div>
+<span class="font-code-sm text-code-sm text-outline">Queued</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Waiting on toolchain target: <code class="font-code-sm text-code-sm bg-surface-container px-1 py-0.5 rounded text-on-surface">riscv32imac-unknown-none-elf</code> lock.
+              </p>
+</div>
+</div>
+</div>
+<div class="bg-surface-white rounded-xl shadow-md overflow-hidden">
+<div class="bg-surface-container-low px-4 py-3 flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-outline text-[18px]">history</span>
+<span class="font-headline-md text-headline-md text-on-surface font-bold">Chronological Flight Activity</span>
+</div>
+<button class="text-on-surface-variant hover:text-on-surface flex items-center gap-1 font-label-sm text-label-sm cursor-pointer" onclick="refreshStream()">
+<span class="material-symbols-outlined text-[14px]">refresh</span> Live Feed
+            </button>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container font-code-sm text-code-sm text-on-surface-variant">
+<th class="py-2 px-3 font-semibold">Timestamp</th>
+<th class="py-2 px-3 font-semibold">Channel</th>
+<th class="py-2 px-3 font-semibold">Actor / Worker</th>
+<th class="py-2 px-3 font-semibold">Hash / Scope</th>
+<th class="py-2 px-3 font-semibold text-right">Outcome</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-surface-container font-code-sm text-code-sm text-on-surface" id="activity-table-body">
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2 px-3 text-on-surface-variant">14:02:44.110</td>
+<td class="py-2 px-3 font-bold text-brand-orange">airlock.egress</td>
+<td class="py-2 px-3">executor-alpha</td>
+<td class="py-2 px-3 text-outline">sha256:7fd4a8...</td>
+<td class="py-2 px-3 text-right">
+<span class="px-2 py-0.5 rounded bg-error-container text-on-error-container font-bold text-[10px]">QUARANTINE</span>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2 px-3 text-on-surface-variant">14:02:39.802</td>
+<td class="py-2 px-3 font-bold text-status-pr-green">wal.commit</td>
+<td class="py-2 px-3">sqlite-engine</td>
+<td class="py-2 px-3 text-outline">wal:4199.txn</td>
+<td class="py-2 px-3 text-right">
+<span class="px-2 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed font-bold text-[10px]">PASS</span>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2 px-3 text-on-surface-variant">14:02:12.338</td>
+<td class="py-2 px-3 font-bold text-secondary">synapse.ast</td>
+<td class="py-2 px-3">parser-daemon</td>
+<td class="py-2 px-3 text-outline">tree:9082.sym</td>
+<td class="py-2 px-3 text-right">
+<span class="px-2 py-0.5 rounded bg-secondary-fixed text-on-secondary-fixed font-bold text-[10px]">INDEXED</span>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2 px-3 text-on-surface-variant">14:01:55.912</td>
+<td class="py-2 px-3 font-bold text-status-pr-green">ipc.socket</td>
+<td class="py-2 px-3">macbook-host</td>
+<td class="py-2 px-3 text-outline">pipe:z0-ipc</td>
+<td class="py-2 px-3 text-right">
+<span class="px-2 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed font-bold text-[10px]">PASS</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+</div>
+<div class="lg:col-span-5 flex flex-col gap-6">
+<div class="bg-marker-yellow p-4 rounded-xl shadow-md text-on-surface flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<span class="font-code-sm text-code-sm font-black px-2 py-0.5 rounded bg-on-surface text-surface-white uppercase tracking-wider">
+              Observation ⚡ #042
+            </span>
+<span class="font-label-micro text-label-micro font-black uppercase text-on-surface-variant">
+              Proactive Advisor
+            </span>
+</div>
+<div>
+<h3 class="font-headline-md text-headline-md font-extrabold text-on-surface leading-tight">
+              Egress Intercepted on Executor-Alpha
+            </h3>
+<p class="font-body-sm text-body-sm text-on-surface mt-2 leading-relaxed">
+              Worker attempted an unredacted socket pipe to <code class="font-code-sm bg-surface-white/60 px-1 py-0.5 rounded">api.anthropic.com</code> containing 1,420 raw AST tokens. Zero sanitized 2 sensitive local file references before freezing the lease.
+            </p>
+</div>
+<div class="bg-surface-white/70 p-2.5 rounded font-code-sm text-code-sm flex items-center justify-between">
+<span>Redacted items:</span>
+<span class="font-bold text-primary">~/.ssh/known_hosts, API_KEY_TMP</span>
+</div>
+<div class="flex items-center justify-end gap-2 pt-1">
+<button class="px-3 py-1 rounded bg-surface-white hover:bg-surface-container text-on-surface font-label-md text-label-md font-bold transition-colors cursor-pointer shadow-xs" onclick="this.closest('.bg-marker-yellow').remove()">
+              Dismiss
+            </button>
+<button class="px-3 py-1 rounded bg-brand-orange hover:bg-brand-orange-hover text-surface-white font-label-md text-label-md font-bold shadow-sm transition-transform active:translate-y-0.5 cursor-pointer" onclick="alert('Routing to Airlock Quarantine Inspector (Mission #108)')">
+              Review in Airlock
+            </button>
+</div>
+</div>
+<div class="bg-surface-white rounded-xl shadow-md p-4 flex flex-col gap-4">
+<div class="flex items-center justify-between pb-2 bg-surface-container-low p-3 rounded">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-primary text-[18px]">hub</span>
+<span class="font-headline-md text-headline-md text-on-surface font-bold">Node Topology Mesh</span>
+</div>
+<span class="font-code-sm text-code-sm text-status-pr-green font-bold">3 PEERS SYNCED</span>
+</div>
+<div class="flex flex-col gap-3 font-code-sm text-code-sm">
+<div class="p-3 rounded bg-surface-container-low flex items-center justify-between shadow-xs">
+<div class="flex items-center gap-3">
+<span class="w-2.5 h-2.5 rounded-full bg-status-pr-green ring-2 ring-status-pr-green/30"></span>
+<div>
+<div class="font-bold text-on-surface">This Mac (Host Authority)</div>
+<div class="text-on-surface-variant font-mono text-[10px]">Apple M2 Max • macOS 14.4</div>
+</div>
+</div>
+<div class="text-right">
+<span class="font-bold text-on-surface">0.1ms IPC</span>
+<div class="text-[10px] text-status-pr-green font-bold">Local Enclave</div>
+</div>
+</div>
+<div class="p-3 rounded bg-surface-container-low flex items-center justify-between shadow-xs">
+<div class="flex items-center gap-3">
+<span class="w-2.5 h-2.5 rounded-full bg-status-pr-green ring-2 ring-status-pr-green/30"></span>
+<div>
+<div class="font-bold text-on-surface">DESK-DISPLAY-01</div>
+<div class="text-on-surface-variant font-mono text-[10px]">60Hz Native Canvas • Metal Surface</div>
+</div>
+</div>
+<div class="text-right">
+<span class="font-bold text-on-surface">0.4ms</span>
+<div class="text-[10px] text-outline">Direct Buffer</div>
+</div>
+</div>
+<div class="p-3 rounded bg-surface-container-low flex items-center justify-between shadow-xs">
+<div class="flex items-center gap-3">
+<span class="w-2.5 h-2.5 rounded-full bg-status-pr-green ring-2 ring-status-pr-green/30"></span>
+<div>
+<div class="font-bold text-on-surface">Sensor [Terrarium-04]</div>
+<div class="text-on-surface-variant font-mono text-[10px]">USB UART • /dev/tty.usbmodem101</div>
+</div>
+</div>
+<div class="text-right">
+<span class="font-bold text-on-surface">42.1ms</span>
+<div class="text-[10px] text-brand-orange font-bold">UART Active</div>
+</div>
+</div>
+</div>
+</div>
+<div class="bg-surface-white rounded-xl shadow-md p-4 flex flex-col gap-3">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm font-bold text-on-surface-variant uppercase tracking-wider">
+              Machine Room Telemetry
+            </span>
+<span class="font-code-sm text-code-sm text-outline">zerod-metrics</span>
+</div>
+<div class="grid grid-cols-2 gap-2 font-code-sm text-code-sm">
+<div class="bg-surface-container p-2 rounded flex flex-col">
+<span class="text-on-surface-variant text-[10px]">CPU (M-Series)</span>
+<span class="text-headline-md text-headline-md font-bold text-on-surface">4.8%</span>
+</div>
+<div class="bg-surface-container p-2 rounded flex flex-col">
+<span class="text-on-surface-variant text-[10px]">RAM (Resident)</span>
+<span class="text-headline-md text-headline-md font-bold text-on-surface">242 MB</span>
+</div>
+<div class="bg-surface-container p-2 rounded flex flex-col">
+<span class="text-on-surface-variant text-[10px]">SQLite WAL Log</span>
+<span class="text-headline-md text-headline-md font-bold text-on-surface">1.42 GB</span>
+</div>
+<div class="bg-surface-container p-2 rounded flex flex-col">
+<span class="text-on-surface-variant text-[10px]">Cloud Telemetry</span>
+<span class="text-headline-md text-headline-md font-bold text-status-pr-green">0.00 KB</span>
+</div>
+</div>
+<div class="p-2.5 rounded bg-surface-container-low text-on-surface-variant font-code-sm text-label-micro flex items-center justify-between">
+<span>Deterministic Seed: <code class="font-bold text-on-surface">0xFEED_C0FFEE_BEEF</code></span>
+<span class="text-status-pr-green font-bold">VERIFIED</span>
+</div>
+</div>
+</div>
+</div>
+</div>
+<script>
+    function triggerIntentResolution() {
+      const input = document.getElementById('zero-command-input');
+      const val = input.value.trim();
+      if (!val) return;
+      
+      const btn = event.currentTarget;
+      const originalText = btn.innerHTML;
+      btn.innerHTML = '<span class="material-symbols-outlined text-[16px] animate-spin">refresh</span><span>Resolving...</span>';
+      
+      setTimeout(() => {
+        btn.innerHTML = '<span class="material-symbols-outlined text-[16px]">check</span><span>Dispatched</span>';
+        setTimeout(() => {
+          btn.innerHTML = originalText;
+        }, 1500);
+      }, 700);
+    }
+
+    function dispatchTag(tagText) {
+      const input = document.getElementById('zero-command-input');
+      input.value = tagText + ' --local-authority';
+      input.focus();
+    }
+
+    function approveMission(id) {
+      const parent = event.currentTarget.closest('.rounded-lg');
+      parent.classList.add('opacity-40', 'pointer-events-none');
+      alert(`Mission #${id} approved with 60-second lease window.`);
+    }
+
+    function revokeMission(id) {
+      const parent = event.currentTarget.closest('.rounded-lg');
+      parent.style.display = 'none';
+    }
+
+    function refreshStream() {
+      const tbody = document.getElementById('activity-table-body');
+      const now = new Date();
+      const timeStr = now.toTimeString().split(' ')[0] + '.' + String(now.getMilliseconds()).padStart(3, '0');
+      
+      const newRow = document.createElement('tr');
+      newRow.className = 'hover:bg-surface-container-low transition-colors bg-tertiary-fixed/20';
+      newRow.innerHTML = `
+        <td class="py-2 px-3 text-on-surface font-semibold">${timeStr}</td>
+        <td class="py-2 px-3 font-bold text-primary">wal.checkpoint</td>
+        <td class="py-2 px-3">sqlite-writer</td>
+        <td class="py-2 px-3 text-outline">wal:sync.ack</td>
+        <td class="py-2 px-3 text-right">
+          <span class="px-2 py-0.5 rounded bg-tertiary-fixed text-on-tertiary-fixed font-bold text-[10px]">COMMITTED</span>
+        </td>
+      `;
+      tbody.prepend(newRow);
+    }
+  </script>
+</div></div></div></main><div class="fixed bottom-4 right-4 z-40 max-w-sm bg-surface-white rounded-lg border border-black/15 shadow-xl p-3.5 flex items-start gap-3"><div class="text-[22px] leading-none select-none">👍</div><div class="flex-1"><div class="font-label-md text-label-md text-on-surface font-bold mb-0.5">Deterministic Runtime Advisory</div><p class="font-body-sm text-body-sm text-on-surface-variant">100% local SQLite WAL. No cloud telemetry dispatched.</p></div><button class="text-outline hover:text-on-surface"><span class="material-symbols-outlined text-[16px]">close</span></button></div><footer class="w-full bg-nav-cream/90 border-t border-nav-border py-2 px-6"><div class="max-w-7xl mx-auto flex items-center justify-between font-label-micro text-label-micro text-on-surface-variant"><div>Project Zero OS • High Assurance Local-First Workstation</div><div>Built with PostHog Design Philosophy • Open Source &amp; Deterministic</div></div></footer></body></html>

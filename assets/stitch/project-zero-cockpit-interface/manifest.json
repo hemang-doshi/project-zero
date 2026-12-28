@@ -1,0 +1,128 @@
+{
+  "project": {
+    "id": "10227032849378229119",
+    "title": "Project Zero Cockpit Interface"
+  },
+  "source": "Stitch MCP get_screen downloadUrl fields",
+  "screens": [
+    {
+      "id": "a6626f710995451cbba0e99e714d36e2",
+      "title": "Project Zero — PostHog Desktop Edition",
+      "deviceType": "DESKTOP",
+      "dimensions": {
+        "width": 2560,
+        "height": 2116
+      },
+      "screenshot": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/project-zero-posthog-desktop-edition.png",
+        "hostedUrl": "https://lh3.googleusercontent.com/aida/AEtjO1WyF7molHS1Q3gqyBYOEbVFf1Rt53M5r_61_lf3ozZp3_ZFvTd1cqtABQbfL8gUirbvhTesJy2DZQMLPNREF6KaUiy0S-13acHmZRQ9QyBPp2o8HP7HDe1M1B6JtFQIKewWdbOGkoW_qiOISYSvPJX4s3bAIywh3ig2Dw6b8jsuT3tPeZmOe3LoTHDblZSMnoP8njjs3RR4KDTGfq2djnseTfR_HLzsFnhrp9UAdZtV5HiwiVIcvj1B5h-J",
+        "mimeType": "image/png"
+      },
+      "htmlCode": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/project-zero-posthog-desktop-edition.html",
+        "hostedUrl": "https://contribution.usercontent.google.com/download?c=CgthaWRhX2NvZGVmeBJ8Eh1hcHBfY29tcGFuaW9uX2dlbmVyYXRlZF9maWxlcxpbCiVodG1sXzAwMDY1YjExYTk0NWM1NjAwMWE2MmQ1OGQwMmEyNzAwEgsSBxCX1cy67B8YAZIBJAoKcHJvamVjdF9pZBIWQhQxMDIyNzAzMjg0OTM3ODIyOTExOQ&filename=&opi=89354086",
+        "mimeType": "text/html"
+      }
+    },
+    {
+      "id": "a7ba325ab5c348e0a11e6f49db8ee2bd",
+      "title": "The Desk — System Cockpit (PostHog Edition)",
+      "deviceType": "DESKTOP",
+      "dimensions": {
+        "width": 2560,
+        "height": 3386
+      },
+      "screenshot": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/the-desk-system-cockpit-posthog-edition.png",
+        "hostedUrl": "https://lh3.googleusercontent.com/aida/AEtjO1WotkJ_bOXYU9pVplzbX5RiKpJNVbVP4Yvn2GYZWL_0wZFtLYr9Y64izGhfWLXsxcamiE7k0sG7TLDu4E639TpIJoYm8KQfqyRAXAUQ4X3B87270ZAiygp9bQjVaSycdftozLbPWbXYyvhcFedtxaDTfOVKZjfh9bvxpkMJq1I4R0x27JKe8icezikY2cpfFFCAVf4589WmcLS0D0KSkblbqXDHuGQFhyl3p5XtOuHigf6MbuSOzCouwME",
+        "mimeType": "image/png"
+      },
+      "htmlCode": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/the-desk-system-cockpit-posthog-edition.html",
+        "hostedUrl": "https://contribution.usercontent.google.com/download?c=CgthaWRhX2NvZGVmeBJ8Eh1hcHBfY29tcGFuaW9uX2dlbmVyYXRlZF9maWxlcxpbCiVodG1sXzAwMDY1YjExZDkzZGJjNzUwMWI0ZThlZTA0M2I1ZWU3EgsSBxCX1cy67B8YAZIBJAoKcHJvamVjdF9pZBIWQhQxMDIyNzAzMjg0OTM3ODIyOTExOQ&filename=&opi=89354086",
+        "mimeType": "text/html"
+      }
+    },
+    {
+      "id": "54e4c9d5ca734e65b29d04603259d302",
+      "title": "Network — Spatial Topology & Node Authority",
+      "deviceType": "DESKTOP",
+      "dimensions": {
+        "width": 2560,
+        "height": 3784
+      },
+      "screenshot": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/network-spatial-topology-node-authority.png",
+        "hostedUrl": "https://lh3.googleusercontent.com/aida/AEtjO1WQMUq8dR2BeUnL_oUJsI01sPAtxW_B0cfgvHO3VT0WR8qga8zEM1KQHpPvnqTvgwMsjR5qecaqOVefSE-uCKEPGfGb6OZm--rXDz8mGtfFI_rwjMIN2vsm7TlN07taXJ2UVXyuhc399pOK_q9kUKnFzP8tUFEN9NabDwYJDBNpSzznBQ2HphXfTvTuRFo_-VlplGe69nuiqk2hzfe6LooG-rLewRGgvVU3Tk9mx2A1J7-_I4-xaWVecUM",
+        "mimeType": "image/png"
+      },
+      "htmlCode": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/network-spatial-topology-node-authority.html",
+        "hostedUrl": "https://contribution.usercontent.google.com/download?c=CgthaWRhX2NvZGVmeBJ8Eh1hcHBfY29tcGFuaW9uX2dlbmVyYXRlZF9maWxlcxpbCiVodG1sXzAwMDY1YjExZTBkOGZjYTMwMzMyYzA2YWRiMTEzMGI5EgsSBxCX1cy67B8YAZIBJAoKcHJvamVjdF9pZBIWQhQxMDIyNzAzMjg0OTM3ODIyOTExOQ&filename=&opi=89354086",
+        "mimeType": "text/html"
+      }
+    },
+    {
+      "id": "d3c4b7010ccb45abb846dd31b5ed7429",
+      "title": "Flight Recorder — Dense Event & Evidence Explorer",
+      "deviceType": "DESKTOP",
+      "dimensions": {
+        "width": 2560,
+        "height": 2806
+      },
+      "screenshot": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/flight-recorder-dense-event-evidence-explorer.png",
+        "hostedUrl": "https://lh3.googleusercontent.com/aida/AEtjO1X098NRky36JFp9vESJzIdnA4Uz5QD3zT2CqwlSqdgo-DAacn_M1ARLQB1FRX2jPkg0gPhfNmZjPzEcibajJvG_cz8rHRp0bAT4h-3ltsfqwdYnw6MuR2xfYZw2KtzWu18kkvbIruGxO1VXgqDM0ZVdKiDyABU146hhlMP9_zJ26hzp5Ve1rJdRDqufWgx4xT6C6maw4MS0EKkORZdjMhsEm7eWIKEfa7Kl2MIbxoEzc-qhPcu21lN2q0A",
+        "mimeType": "image/png"
+      },
+      "htmlCode": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/flight-recorder-dense-event-evidence-explorer.html",
+        "hostedUrl": "https://contribution.usercontent.google.com/download?c=CgthaWRhX2NvZGVmeBJ8Eh1hcHBfY29tcGFuaW9uX2dlbmVyYXRlZF9maWxlcxpbCiVodG1sXzAwMDY1YjExZTExZTQ4MDYwMWI0ZTQyYTZiMTNiNjQ4EgsSBxCX1cy67B8YAZIBJAoKcHJvamVjdF9pZBIWQhQxMDIyNzAzMjg0OTM3ODIyOTExOQ&filename=&opi=89354086",
+        "mimeType": "text/html"
+      }
+    },
+    {
+      "id": "fa7ffe31fd43480eafbcc1f0b1cad4c2",
+      "title": "Airlock — Boundary & Egress Approvals",
+      "deviceType": "DESKTOP",
+      "dimensions": {
+        "width": 2560,
+        "height": 3710
+      },
+      "screenshot": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/airlock-boundary-egress-approvals.png",
+        "hostedUrl": "https://lh3.googleusercontent.com/aida/AEtjO1XPLFfCyyS5Ov7_ymppI5fxST-J7YdovFTnAayCWyAXDJwRRvNdUHuCIAR-3OqzrY0l8lay5TfxdosW5divzQnRBR-Vr_tPX9_FfFWRMduPtEIb4vzTrDi0m43w4Dx0TpmcXkSdV7W28XwlGLerKA3XuJitng9Wkpfwt2ajTNWz7XrU6i7KgOadsY35CPFgWNM3trcUYRpVvLymnNZeeQYVK4w2HFzxTdrLGqktm1sgoGPaZ92wSwOQaRzT",
+        "mimeType": "image/png"
+      },
+      "htmlCode": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/airlock-boundary-egress-approvals.html",
+        "hostedUrl": "https://contribution.usercontent.google.com/download?c=CgthaWRhX2NvZGVmeBJ8Eh1hcHBfY29tcGFuaW9uX2dlbmVyYXRlZF9maWxlcxpbCiVodG1sXzAwMDY1YjExZTBhNzQyYzYwMzM4NWFhZTliMWQ5ZGU0EgsSBxCX1cy67B8YAZIBJAoKcHJvamVjdF9pZBIWQhQxMDIyNzAzMjg0OTM3ODIyOTExOQ&filename=&opi=89354086",
+        "mimeType": "text/html"
+      }
+    },
+    {
+      "id": "59e453ad8df940a78c8f92c1172107da",
+      "title": "Zero Bot — Project Chat & Live Execution Workspace",
+      "deviceType": "DESKTOP",
+      "dimensions": {
+        "width": 2560,
+        "height": 2198
+      },
+      "screenshot": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/zero-bot-project-chat-live-execution-workspace.png",
+        "hostedUrl": "https://lh3.googleusercontent.com/aida/AEtjO1Uw2kIn-h3pTqfLcj5jfmlIEk7qjPuJu9xmr7HNbEk9Err6He_T6Kjr7OztwsB5GLYQyt4HiRoUMmrfM9eKzM1HwoLO37a1MNYZEIs40muEejtHDky8ypDzfIAQEHeC-Vx0bwRxMcU0v23WwDa6BijN10F-_Kr4e0ODGbjhAOSFlBlNFylDey0MSpFliBASJsmL_CuswELb1hi7RA20JsDOwXzKGKbDBck4CvHQ5or-VQgU06r-FIZUMyEc",
+        "mimeType": "image/png"
+      },
+      "htmlCode": {
+        "localPath": "assets/stitch/project-zero-cockpit-interface/screens/zero-bot-project-chat-live-execution-workspace.html",
+        "hostedUrl": "https://contribution.usercontent.google.com/download?c=CgthaWRhX2NvZGVmeBJ8Eh1hcHBfY29tcGFuaW9uX2dlbmVyYXRlZF9maWxlcxpbCiVodG1sXzAwMDY1YjExZWNlNDc2ZTIwMWVlN2Y2MTQ2MDFmY2ZjEgsSBxCX1cy67B8YAZIBJAoKcHJvamVjdF9pZBIWQhQxMDIyNzAzMjg0OTM3ODIyOTExOQ&filename=&opi=89354086",
+        "mimeType": "text/html"
+      }
+    }
+  ],
+  "appIcon": {
+    "localPath": "assets/stitch/project-zero-cockpit-interface/app-icon/project-zero-app-icon.png",
+    "sourcePath": "/var/folders/fm/8b05r42n4l36f2_3w5mtz0s40000gn/T/codex-clipboard-7c5fd1a1-11f3-4314-a77d-4a705a5f7cfa.png",
+    "mimeType": "image/png"
+  }
+}

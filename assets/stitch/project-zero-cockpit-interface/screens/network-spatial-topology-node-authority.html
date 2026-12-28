@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+
+<html lang="en"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><title>Project Zero — PostHog Edition</title><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap" rel="stylesheet"/><style>@layer base{html,body{margin:0;padding:0;}body{overscroll-behavior:none;}main>:first-child{margin-top:0!important;}main>:last-child{margin-bottom:0!important;}}::-webkit-scrollbar{display:none;}</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "on-tertiary": "#ffffff", "primary": "#a83300", "secondary": "#815600", "surface-container-lowest": "#ffffff", "surface-container-low": "#f3f3fa", "brand-amber-hover": "#d6900f", "on-secondary-container": "#6c4700", "marker-yellow": "#f7df94", "card-cream": "#faf8f5", "tertiary-fixed": "#d5e8c9", "on-surface": "#191c20", "on-primary-fixed-variant": "#832600", "on-surface-variant": "#5c4038", "error": "#ba1a1a", "surface-dim": "#d9d9e0", "on-secondary-fixed": "#291800", "canvas-tan": "#e9e3d7", "tertiary-container": "#687a5f", "secondary-container": "#feb22b", "surface-container-high": "#e7e8ee", "brand-orange-hover": "#e04700", "on-primary-fixed": "#390b00", "secondary-fixed-dim": "#ffba49", "outline-variant": "#e5beb2", "secondary-fixed": "#ffddb1", "error-container": "#ffdad6", "inverse-on-surface": "#f0f0f7", "on-secondary-fixed-variant": "#624000", "window-canvas": "#dbe3d3", "on-error-container": "#93000a", "surface": "#f9f9ff", "nav-border": "#ded7ca", "on-background": "#191c20", "surface-container": "#ededf4", "background": "#f9f9ff", "surface-tint": "#ac3400", "on-tertiary-fixed": "#111f0c", "primary-fixed": "#ffdbd0", "status-pr-green": "#10b981", "surface-white": "#ffffff", "primary-container": "#d24200", "on-error": "#ffffff", "surface-variant": "#e2e2e9", "on-tertiary-fixed-variant": "#3b4b34", "desktop-grass": "#8c9e82", "highlight-blue": "#3b82f6", "surface-bright": "#f9f9ff", "inverse-surface": "#2e3036", "outline": "#907066", "tertiary": "#506148", "tertiary-fixed-dim": "#b9ccae", "window-frame": "#ced8c4", "brand-amber": "#e9a014", "surface-container-highest": "#e2e2e9", "primary-fixed-dim": "#ffb59d", "on-tertiary-container": "#f8ffef", "inverse-primary": "#ffb59d", "on-secondary": "#ffffff", "on-primary": "#ffffff", "on-primary-container": "#fffbff", "nav-cream": "#f3ecdf", "error-red": "#dc2626", "brand-orange": "#f54e00" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "gutter-xs": "0.25rem", "desktop-dock-width": "6rem", "gutter-sm": "0.5rem", "gutter-md": "1rem", "gutter-xl": "2.5rem", "viewport-max-width": "90rem", "window-max-width": "63.75rem", "gutter-lg": "1.5rem" }, "fontFamily": { "headline-xl-mobile": ["Inter"], "code-sm": ["JetBrains Mono"], "label-md": ["Inter"], "label-sm": ["Inter"], "headline-xl": ["Inter"], "body-sm": ["Inter"], "headline-lg": ["Inter"], "label-micro": ["Inter"], "headline-md": ["Inter"], "body-md": ["Inter"], "body-lg": ["Inter"] }, "fontSize": { "headline-xl-mobile": ["30px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "900" }], "code-sm": ["11px", { "lineHeight": "16px", "fontWeight": "500" }], "label-md": ["13px", { "lineHeight": "16px", "fontWeight": "600" }], "label-sm": ["11px", { "lineHeight": "14px", "fontWeight": "600" }], "headline-xl": ["42px", { "lineHeight": "48px", "letterSpacing": "-0.03em", "fontWeight": "900" }], "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }], "headline-lg": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.02em", "fontWeight": "800" }], "label-micro": ["9px", { "lineHeight": "12px", "letterSpacing": "0.04em", "fontWeight": "700" }], "headline-md": ["20px", { "lineHeight": "26px", "letterSpacing": "-0.01em", "fontWeight": "700" }], "body-md": ["14px", { "lineHeight": "22px", "fontWeight": "400" }], "body-lg": ["18px", { "lineHeight": "28px", "fontWeight": "500" }] } } } };</script></head><body class="bg-desktop-grass font-body-md text-on-surface min-h-screen relative overflow-x-hidden selection:bg-brand-amber selection:text-on-secondary-fixed" style="background-image: radial-gradient(rgba(45, 55, 38, 0.28) 1.5px, transparent 1.5px); background-size: 24px 24px;"><header class="fixed top-0 left-0 right-0 z-50 bg-surface-white/95 backdrop-blur-md shadow-[0_2px_12px_rgba(0,0,0,0.08)] border-b border-nav-border"><div class="h-14 w-full px-gutter-md flex items-center justify-between gap-gutter-md"><div class="flex items-center gap-gutter-md"><div class="flex items-center gap-gutter-sm"><div class="w-8 h-8 rounded-lg bg-brand-orange text-on-primary flex items-center justify-center font-headline-md text-headline-md shadow-sm">Z0</div><div class="flex flex-col"><span class="font-headline-md text-label-md leading-none text-on-surface tracking-tight">Project Zero</span><span class="font-code-sm text-label-micro text-on-surface-variant">v0.24.1-posthog</span></div></div><div class="hidden xl:flex items-center gap-gutter-xs ml-gutter-sm bg-surface-container-low px-gutter-sm py-1 rounded-full text-on-surface-variant font-code-sm text-label-micro"><span class="w-2 h-2 rounded-full bg-status-pr-green inline-block animate-pulse"></span><span>macbook-pro.local</span><span class="text-outline">|</span><span>pid: 4109</span><span class="text-outline">|</span><span class="text-brand-orange font-bold">100% local</span></div></div><nav class="hidden lg:flex items-center gap-1 bg-surface-container-low p-1 rounded-lg border border-surface-variant" data-active-classes="bg-brand-orange text-on-primary font-bold shadow-sm"><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="runtime" href="#">Runtime</a><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="enclaves" href="#">Enclaves</a><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="airlock" href="#">Airlock</a><a aria-current="page" class="px-3 py-1 rounded-md transition-colors bg-brand-orange text-on-primary font-bold shadow-sm" data-path="topology" href="#">Topology</a><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="synapse" href="#">Synapse</a><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="logs" href="#">Logs</a><a class="px-3 py-1 rounded-md text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md" data-path="docs" href="#">Docs</a></nav><div class="flex items-center gap-gutter-sm"><button class="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-brand-orange hover:bg-brand-orange-hover active:translate-y-0.5 text-on-primary font-label-md text-label-md shadow-[0_3px_0_0_#a83300] transition-transform" type="button">Dispatch Mission</button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><aside class="hidden md:flex fixed left-3 top-20 bottom-8 w-16 flex-col items-center gap-3 z-30"><div class="w-full flex flex-col items-center gap-3 py-3 px-1 rounded-xl bg-surface-white/30 backdrop-blur-md border border-surface-white/40 shadow-[0_8px_20px_rgba(0,0,0,0.06)]"><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="desk" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">desktop_windows</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Desk</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="mission-control" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">rocket_launch</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Mission</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="network" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">hub</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Network</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="flight-recorder" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">videocam</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Recorder</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="airlock" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">door_sliding</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Airlock</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="archive" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">inventory_2</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Archive</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="work-surface" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">grid_view</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Surface</span></a></div></aside><aside class="hidden md:flex fixed right-3 top-20 bottom-8 w-16 flex-col items-center gap-3 z-30"><div class="w-full flex flex-col items-center gap-3 py-3 px-1 rounded-xl bg-surface-white/30 backdrop-blur-md border border-surface-white/40 shadow-[0_8px_20px_rgba(0,0,0,0.06)]"><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="z0-core" href="#"><div class="w-10 h-10 rounded-lg bg-secondary-container group-hover:bg-brand-amber shadow-sm flex items-center justify-center text-on-secondary-fixed transition-all group-hover:scale-105 border border-black/10"><span class="material-symbols-outlined text-[20px]">memory</span></div><span class="font-label-sm text-label-micro text-on-surface font-bold tracking-tight text-on-secondary-fixed">Z0 Core</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="switchboard" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">tune</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Switch</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="the-lab" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">science</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">The Lab</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="machine-room" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">dns</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Machines</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="zero-bar" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">local_bar</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Zero Bar</span></a><a class="group flex flex-col items-center gap-1 text-center w-full" data-path="compost" href="#"><div class="w-10 h-10 rounded-lg bg-surface-white/80 group-hover:bg-surface-white shadow-sm flex items-center justify-center text-on-surface transition-all group-hover:scale-105"><span class="material-symbols-outlined text-[20px]">recycling</span></div><span class="font-label-sm text-label-micro text-on-surface font-semibold tracking-tight">Compost</span></a></div></aside><main class="w-full pt-14 px-4 md:px-20 lg:px-24 pb-16 min-h-screen"><div class="max-w-window-max-width mx-auto mt-4 rounded-xl border border-black/20 bg-surface-white shadow-[0_24px_50px_-12px_rgba(25,30,20,0.45)] overflow-hidden"><div class="h-8 bg-window-frame px-3 flex items-center justify-between border-b border-black/10 select-none"><div class="flex items-center gap-1.5"><span class="w-3 h-3 rounded-full bg-[#ff5f56] border border-black/20 inline-block"></span><span class="w-3 h-3 rounded-full bg-[#ffbd2e] border border-black/20 inline-block"></span><span class="w-3 h-3 rounded-full bg-[#27c93f] border border-black/20 inline-block"></span></div><div class="font-code-sm text-label-micro text-on-surface-variant font-medium truncate max-w-sm sm:max-w-md">zero-runtime-os — 0.24.1-local-node — authoritative</div><div class="flex items-center gap-2 text-on-surface-variant text-[12px]"><span class="material-symbols-outlined text-[14px]">remove</span><span class="material-symbols-outlined text-[14px]">crop_square</span><span class="material-symbols-outlined text-[14px]">close</span></div></div><div class="bg-nav-cream px-4 py-2 border-b border-nav-border flex flex-wrap items-center justify-between gap-2"><nav class="flex items-center gap-1 overflow-x-auto" data-active-classes="bg-brand-orange text-on-primary font-bold shadow-sm rounded-md"><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="runtime" href="#">Desk</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="mission-control" href="#">Mission Control</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="network" href="#">Network</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="flight-recorder" href="#">Flight Recorder</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="airlock" href="#">Airlock</a><a aria-current="page" class="px-2.5 py-1 bg-brand-orange text-on-primary font-bold shadow-sm rounded-md" data-path="topology" href="#">Topology</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="switchboard" href="#">Switchboard</a><a class="px-2.5 py-1 text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm rounded" data-path="the-lab" href="#">The Lab</a></nav><div class="flex items-center gap-2 font-code-sm text-label-micro text-on-surface-variant"><span class="w-2 h-2 rounded-full bg-status-pr-green"></span><span>Storage: Local SQLite (Sync OK)</span></div></div><div class="p-6 lg:p-8 bg-surface-white"><div class="flex flex-col w-full gap-y-8">
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4 bg-surface-white p-6 rounded-xl shadow-sm">
+<div class="space-y-2">
+<div class="flex items-center gap-3">
+<h1 class="font-headline-lg text-headline-lg text-on-surface tracking-tight">Network: Spatial Topology & Node Authority</h1>
+<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded bg-marker-yellow text-on-secondary-fixed font-code-sm text-code-sm font-bold shadow-xs">
+<span class="w-2 h-2 rounded-full bg-status-pr-green"></span>
+          This Mac: Authoritative Ring-0 Node
+        </span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant max-w-3xl">
+        Local-first cryptographic topology. Peer nodes, hardware displays, sensor daemons, and authenticated capability mesh across physical hardware barriers.
+      </p>
+</div>
+<div class="flex items-center gap-2">
+<button class="inline-flex items-center gap-1.5 px-3 py-2 bg-surface-container-high hover:bg-surface-variant text-on-surface font-label-md text-label-md rounded shadow-xs active:translate-y-0.5 transition-transform" onclick="triggerScan()" type="button">
+<span class="material-symbols-outlined text-[18px]">radar</span>
+<span>Scan USB/TB4 Bus</span>
+</button>
+<button class="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-orange hover:bg-brand-orange-hover text-on-primary font-label-md text-label-md rounded shadow-[0_3px_0_0_#a83300] active:translate-y-0.5 transition-transform" onclick="showRegisterModal()" type="button">
+<span class="material-symbols-outlined text-[18px]">add_circle</span>
+<span>Register Node</span>
+</button>
+</div>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+<div class="bg-card-cream p-4 rounded-xl shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
+<span>TOTAL NODES</span>
+<span class="material-symbols-outlined text-brand-orange text-[20px]">hub</span>
+</div>
+<div class="mt-3">
+<div class="font-headline-lg text-headline-lg text-on-surface font-black">5 Connected</div>
+<div class="font-code-sm text-code-sm text-on-surface-variant mt-1">1 Host • 2 Peripherals • 2 Daemons</div>
+</div>
+<div class="mt-3 pt-2 bg-surface-container-low px-2.5 py-1.5 rounded flex items-center justify-between font-code-sm text-label-micro text-on-surface-variant">
+<span>CLUSTER HEALTH</span>
+<span class="text-status-pr-green font-bold">OPTIMAL</span>
+</div>
+</div>
+<div class="bg-card-cream p-4 rounded-xl shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
+<span>MESH LATENCY</span>
+<span class="material-symbols-outlined text-secondary text-[20px]">speed</span>
+</div>
+<div class="mt-3">
+<div class="font-headline-lg text-headline-lg text-on-surface font-black flex items-baseline gap-1">
+<span>0.12</span><span class="font-label-md text-label-md font-bold text-on-surface-variant">ms</span>
+</div>
+<div class="font-code-sm text-code-sm text-on-surface-variant mt-1">Direct IPC • Shared POSIX Mem</div>
+</div>
+<div class="mt-3 pt-2 bg-surface-container-low px-2.5 py-1.5 rounded flex items-center justify-between font-code-sm text-label-micro text-on-surface-variant">
+<span>MAX JITTER</span>
+<span class="text-primary font-bold">±0.014ms</span>
+</div>
+</div>
+<div class="bg-card-cream p-4 rounded-xl shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
+<span>AUTHORITY STATE</span>
+<span class="material-symbols-outlined text-tertiary text-[20px]">security</span>
+</div>
+<div class="mt-3">
+<div class="font-headline-lg text-headline-lg text-status-pr-green font-black">100% Sovereign</div>
+<div class="font-code-sm text-code-sm text-on-surface-variant mt-1">Zero Public Relay Dependencies</div>
+</div>
+<div class="mt-3 pt-2 bg-surface-container-low px-2.5 py-1.5 rounded flex items-center justify-between font-code-sm text-label-micro text-on-surface-variant">
+<span>MODE</span>
+<span class="text-on-surface font-bold">FAIL-CLOSED (ED25519)</span>
+</div>
+</div>
+<div class="bg-card-cream p-4 rounded-xl shadow-sm flex flex-col justify-between">
+<div class="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm">
+<span>CAPABILITY LEASES</span>
+<span class="material-symbols-outlined text-highlight-blue text-[20px]">key</span>
+</div>
+<div class="mt-3">
+<div class="font-headline-lg text-headline-lg text-on-surface font-black">14 Active</div>
+<div class="font-code-sm text-code-sm text-on-surface-variant mt-1">Cryptographic Token Grants</div>
+</div>
+<div class="mt-3 pt-2 bg-surface-container-low px-2.5 py-1.5 rounded flex items-center justify-between font-code-sm text-label-micro text-on-surface-variant">
+<span>EXPIRING < 1H</span>
+<span class="text-secondary font-bold">0 LEASES</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-white p-6 rounded-xl shadow-sm flex flex-col gap-6">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-brand-orange text-[22px]">account_tree</span>
+<h2 class="font-headline-md text-headline-md text-on-surface">Spatial Topology Grid</h2>
+<span class="text-on-surface-variant font-code-sm text-label-micro bg-surface-container-high px-2 py-0.5 rounded">REALTIME DAG SYNC</span>
+</div>
+<div class="flex items-center gap-4 font-code-sm text-code-sm">
+<span class="flex items-center gap-1 text-status-pr-green font-bold"><span class="w-2 h-2 rounded-full bg-status-pr-green"></span> Authoritative Ring-0</span>
+<span class="flex items-center gap-1 text-secondary font-bold"><span class="w-2 h-2 rounded-full bg-secondary"></span> Sandboxed Daemon</span>
+<span class="flex items-center gap-1 text-highlight-blue font-bold"><span class="w-2 h-2 rounded-full bg-highlight-blue"></span> Hardware Bus</span>
+</div>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+<div class="lg:col-span-2 bg-surface-container-lowest p-6 rounded-xl shadow-md flex flex-col justify-between relative overflow-hidden">
+<div class="absolute top-0 right-0 w-32 h-32 bg-brand-orange/5 rounded-bl-full pointer-events-none"></div>
+<div class="space-y-4">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-3">
+<div class="w-12 h-12 rounded-lg bg-brand-orange text-on-primary flex items-center justify-center shadow-sm">
+<span class="material-symbols-outlined text-[28px]">laptop_mac</span>
+</div>
+<div>
+<div class="flex items-center gap-2">
+<h3 class="font-headline-md text-headline-md text-on-surface font-black">MacBook Pro</h3>
+<span class="px-2 py-0.5 bg-marker-yellow text-on-secondary-fixed font-code-sm text-label-micro font-bold rounded">THIS MAC</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 bg-status-pr-green/15 text-status-pr-green font-code-sm text-label-micro font-bold rounded">
+                    ACTIVE AUTHORITY
+                  </span>
+</div>
+<div class="font-code-sm text-code-sm text-on-surface-variant mt-0.5">macOS 14.4 • Apple M2 Max • Ring-0 Kernel Host</div>
+</div>
+</div>
+<div class="text-right">
+<div class="font-code-sm text-label-md font-bold text-on-surface">120 Hz</div>
+<div class="font-code-sm text-label-micro text-on-surface-variant">Deterministic Tick</div>
+</div>
+</div>
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-surface-container-low p-3 rounded-lg font-code-sm text-code-sm">
+<div>
+<span class="text-on-surface-variant text-label-micro block font-label-sm">IPC LINK</span>
+<span class="font-bold text-on-surface">Local Memory</span>
+</div>
+<div>
+<span class="text-on-surface-variant text-label-micro block font-label-sm">LATENCY</span>
+<span class="font-bold text-status-pr-green">0.000 ms</span>
+</div>
+<div>
+<span class="text-on-surface-variant text-label-micro block font-label-sm">KEY ENCLAVE</span>
+<span class="font-bold text-on-surface">Apple Secure Enclave</span>
+</div>
+<div>
+<span class="text-on-surface-variant text-label-micro block font-label-sm">LEASES DISPATCHED</span>
+<span class="font-bold text-brand-orange">14 Grants</span>
+</div>
+</div>
+<div>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider block mb-2 font-bold">Active Capability Mesh Tokens</span>
+<div class="flex flex-wrap gap-1.5">
+<span class="px-2.5 py-1 bg-surface-container-high text-on-surface font-code-sm text-code-sm rounded">fs.local.readwrite</span>
+<span class="px-2.5 py-1 bg-surface-container-high text-on-surface font-code-sm text-code-sm rounded">socket.airlock.enforce</span>
+<span class="px-2.5 py-1 bg-surface-container-high text-on-surface font-code-sm text-code-sm rounded">sqlite.wal.master</span>
+<span class="px-2.5 py-1 bg-surface-container-high text-on-surface font-code-sm text-code-sm rounded">metal.compute</span>
+<span class="px-2.5 py-1 bg-surface-container-high text-on-surface font-code-sm text-code-sm rounded">ipc.supervisor</span>
+</div>
+</div>
+</div>
+<div class="flex items-center justify-between pt-6 mt-6 bg-surface-white">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-status-pr-green animate-pulse"></span>
+<span class="font-code-sm text-label-micro text-on-surface-variant">Signature: 0x9AF1..48B0 (Immutable ED25519 Root)</span>
+</div>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md rounded active:translate-y-0.5 transition-transform" onclick="alert('Local Keychain Enclave verified. Root key stored in Secure Enclave.')" type="button">
+              Inspect Keystore
+            </button>
+<button class="px-3 py-1.5 bg-secondary-container hover:bg-brand-amber text-on-secondary-fixed font-label-md text-label-md font-bold rounded shadow-xs active:translate-y-0.5 transition-transform" onclick="simulateAuthorityTransfer()" type="button">
+              Transfer Authority
+            </button>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-6 rounded-xl shadow-md flex flex-col justify-between">
+<div class="space-y-4">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high text-on-surface flex items-center justify-center">
+<span class="material-symbols-outlined text-[24px]">monitor</span>
+</div>
+<div>
+<h3 class="font-label-md text-label-md text-on-surface font-bold">DESK-DISPLAY-01</h3>
+<span class="font-code-sm text-label-micro text-on-surface-variant">Metal Canvas Framebuffer</span>
+</div>
+</div>
+<span class="px-2 py-0.5 bg-status-pr-green/15 text-status-pr-green font-code-sm text-label-micro font-bold rounded">
+              SYNCED
+            </span>
+</div>
+<div class="space-y-2 font-code-sm text-code-sm text-on-surface-variant">
+<div class="flex justify-between">
+<span>Link:</span>
+<span class="font-bold text-on-surface">Direct TB4 / Metal 3</span>
+</div>
+<div class="flex justify-between">
+<span>Latency:</span>
+<span class="font-bold text-status-pr-green">0.40 ms</span>
+</div>
+<div class="flex justify-between">
+<span>Refresh:</span>
+<span class="font-bold text-on-surface">60Hz Direct Ingest</span>
+</div>
+</div>
+<div>
+<span class="font-label-sm text-label-micro text-on-surface-variant uppercase font-bold block mb-1.5">Capabilities</span>
+<div class="flex flex-wrap gap-1">
+<span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-code-sm text-label-micro rounded">gpu.framebuffer.direct</span>
+<span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-code-sm text-label-micro rounded">display.render</span>
+</div>
+</div>
+</div>
+<div class="pt-4 mt-4 bg-surface-white flex justify-end">
+<button class="w-full py-1.5 bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-md rounded font-semibold active:translate-y-0.5 transition-transform" onclick="alert('Configuring display pipeline: Double-buffered CAMetalLayer.')" type="button">
+            Configure Buffer
+          </button>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-6 rounded-xl shadow-md flex flex-col justify-between">
+<div class="space-y-4">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high text-secondary flex items-center justify-center">
+<span class="material-symbols-outlined text-[24px]">sensors</span>
+</div>
+<div>
+<h3 class="font-label-md text-label-md text-on-surface font-bold">Sensor [Terrarium-04]</h3>
+<span class="font-code-sm text-label-micro text-on-surface-variant">USB-UART Environmental</span>
+</div>
+</div>
+<span class="px-2 py-0.5 bg-marker-yellow text-on-secondary-fixed font-code-sm text-label-micro font-bold rounded">
+              STREAMING
+            </span>
+</div>
+<div class="space-y-2 font-code-sm text-code-sm text-on-surface-variant">
+<div class="flex justify-between">
+<span>Port:</span>
+<span class="font-bold text-on-surface">/dev/tty.usbmodem101</span>
+</div>
+<div class="flex justify-between">
+<span>Latency:</span>
+<span class="font-bold text-secondary">42.1 ms</span>
+</div>
+<div class="flex justify-between">
+<span>Throughput:</span>
+<span class="font-bold text-on-surface">1.2 KB/s (Moisture/Lux/Temp)</span>
+</div>
+</div>
+<div>
+<span class="font-label-sm text-label-micro text-on-surface-variant uppercase font-bold block mb-1.5">Capabilities</span>
+<div class="flex flex-wrap gap-1">
+<span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-code-sm text-label-micro rounded">sensor.telemetry.ingest</span>
+</div>
+</div>
+</div>
+<div class="pt-4 mt-4 bg-surface-white flex justify-end">
+<button class="w-full py-1.5 bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-md rounded font-semibold active:translate-y-0.5 transition-transform" onclick="inspectPacketsModal()" type="button">
+            Inspect Packets
+          </button>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-6 rounded-xl shadow-md flex flex-col justify-between">
+<div class="space-y-4">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high text-primary flex items-center justify-center">
+<span class="material-symbols-outlined text-[24px]">terminal</span>
+</div>
+<div>
+<h3 class="font-label-md text-label-md text-on-surface font-bold">Worker [Executor-Alpha]</h3>
+<span class="font-code-sm text-label-micro text-on-surface-variant">Rust Enclave • PID 4109</span>
+</div>
+</div>
+<span class="px-2 py-0.5 bg-status-pr-green/15 text-status-pr-green font-code-sm text-label-micro font-bold rounded">
+              ENCLAVED
+            </span>
+</div>
+<div class="space-y-2 font-code-sm text-code-sm text-on-surface-variant">
+<div class="flex justify-between">
+<span>IPC Socket:</span>
+<span class="font-bold text-on-surface">/var/run/z0-worker.sock</span>
+</div>
+<div class="flex justify-between">
+<span>IPC Latency:</span>
+<span class="font-bold text-status-pr-green">0.10 ms</span>
+</div>
+<div class="flex justify-between">
+<span>Memory Footprint:</span>
+<span class="font-bold text-on-surface">32.4 MB</span>
+</div>
+</div>
+<div>
+<span class="font-label-sm text-label-micro text-on-surface-variant uppercase font-bold block mb-1.5">Capabilities</span>
+<div class="flex flex-wrap gap-1">
+<span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-code-sm text-label-micro rounded">ast.parse</span>
+<span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-code-sm text-label-micro rounded">sqlite.wal.write</span>
+</div>
+</div>
+</div>
+<div class="pt-4 mt-4 bg-surface-white flex justify-end">
+<button class="w-full py-1.5 bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-md rounded font-semibold active:translate-y-0.5 transition-transform" onclick="alert('Active capability token for Executor-Alpha is bound to PID 4109 via mach_port.')" type="button">
+            View Enclave Leases
+          </button>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-6 rounded-xl shadow-md flex flex-col justify-between">
+<div class="space-y-4">
+<div class="flex items-start justify-between">
+<div class="flex items-center gap-3">
+<div class="w-10 h-10 rounded-lg bg-surface-container-high text-on-surface flex items-center justify-center">
+<span class="material-symbols-outlined text-[24px]">inventory_2</span>
+</div>
+<div>
+<h3 class="font-label-md text-label-md text-on-surface font-bold">Archive [NVMe Shard]</h3>
+<span class="font-code-sm text-label-micro text-on-surface-variant">Cold Storage Node</span>
+</div>
+</div>
+<span class="px-2 py-0.5 bg-surface-container-high text-on-surface-variant font-code-sm text-label-micro font-bold rounded">
+              SEALED
+            </span>
+</div>
+<div class="space-y-2 font-code-sm text-code-sm text-on-surface-variant">
+<div class="flex justify-between">
+<span>Storage Size:</span>
+<span class="font-bold text-on-surface">1.42 GB WAL</span>
+</div>
+<div class="flex justify-between">
+<span>Direct Latency:</span>
+<span class="font-bold text-status-pr-green">0.80 ms</span>
+</div>
+<div class="flex justify-between">
+<span>State:</span>
+<span class="font-bold text-on-surface">AES-GCM-256 Encrypted</span>
+</div>
+</div>
+<div>
+<span class="font-label-sm text-label-micro text-on-surface-variant uppercase font-bold block mb-1.5">Capabilities</span>
+<div class="flex flex-wrap gap-1">
+<span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-code-sm text-label-micro rounded">nvme.direct.append</span>
+<span class="px-2 py-0.5 bg-surface-container-high text-on-surface font-code-sm text-label-micro rounded">merkle.verify</span>
+</div>
+</div>
+</div>
+<div class="pt-4 mt-4 bg-surface-white flex justify-end">
+<button class="w-full py-1.5 bg-surface-container-low hover:bg-surface-container text-on-surface font-label-md text-label-md rounded font-semibold active:translate-y-0.5 transition-transform" onclick="verifyMerkle()" type="button">
+            Verify Merkle Root
+          </button>
+</div>
+</div>
+</div>
+</div>
+<div class="bg-surface-white rounded-xl shadow-sm overflow-hidden">
+<div class="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-surface-white">
+<div>
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[22px]">policy</span>
+<h2 class="font-headline-md text-headline-md text-on-surface">Capability Grant Matrix & Audit Trail</h2>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">
+          Cryptographically signed lease delegation contracts currently held in volatile Ring-0 memory.
+        </p>
+</div>
+<div class="flex items-center gap-2">
+<button class="px-3 py-1.5 bg-surface-container hover:bg-surface-container-high text-on-surface font-label-md text-label-md rounded shadow-xs active:translate-y-0.5 transition-transform" onclick="alert('Exporting verified cryptographic audit ledger.')" type="button">
+          Export Ledger
+        </button>
+<button class="px-3 py-1.5 bg-error-container hover:bg-error text-on-error-container hover:text-on-error font-label-md text-label-md font-bold rounded shadow-xs active:translate-y-0.5 transition-transform" onclick="revokeLeases()" type="button">
+          Revoke All Remote Leases
+        </button>
+</div>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left font-body-sm text-body-sm">
+<thead class="bg-card-cream text-on-surface-variant font-label-sm text-label-sm uppercase tracking-wider">
+<tr>
+<th class="py-3 px-6">Source Node</th>
+<th class="py-3 px-6">Target Node</th>
+<th class="py-3 px-6">Capability Scope</th>
+<th class="py-3 px-6">Expiry</th>
+<th class="py-3 px-6">Status</th>
+<th class="py-3 px-6">Merkle Audit Hash</th>
+<th class="py-3 px-6 text-right">Action</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-surface-container-low font-code-sm text-code-sm">
+<tr class="hover:bg-surface-container-low/50">
+<td class="py-3.5 px-6 font-bold text-on-surface">MacBook Pro (Host)</td>
+<td class="py-3.5 px-6 text-on-surface-variant">Worker [Executor-Alpha]</td>
+<td class="py-3.5 px-6"><span class="px-2 py-0.5 bg-surface-container text-on-surface rounded">ast.parse:streaming</span></td>
+<td class="py-3.5 px-6 text-on-surface-variant">Persistent (Session)</td>
+<td class="py-3.5 px-6"><span class="text-status-pr-green font-bold">ALLOWED</span></td>
+<td class="py-3.5 px-6 text-on-surface-variant font-mono">0x4c2b..91a0</td>
+<td class="py-3.5 px-6 text-right">
+<button class="text-error hover:text-error-red font-bold" onclick="this.closest('tr').remove()" type="button">Revoke</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low/50">
+<td class="py-3.5 px-6 font-bold text-on-surface">MacBook Pro (Host)</td>
+<td class="py-3.5 px-6 text-on-surface-variant">Worker [Executor-Alpha]</td>
+<td class="py-3.5 px-6"><span class="px-2 py-0.5 bg-surface-container text-on-surface rounded">sqlite.wal.write</span></td>
+<td class="py-3.5 px-6 text-on-surface-variant">54m 12s</td>
+<td class="py-3.5 px-6"><span class="text-status-pr-green font-bold">ALLOWED</span></td>
+<td class="py-3.5 px-6 text-on-surface-variant font-mono">0x7d01..1e2f</td>
+<td class="py-3.5 px-6 text-right">
+<button class="text-error hover:text-error-red font-bold" onclick="this.closest('tr').remove()" type="button">Revoke</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low/50">
+<td class="py-3.5 px-6 font-bold text-on-surface">Sensor [Terrarium-04]</td>
+<td class="py-3.5 px-6 text-on-surface-variant">MacBook Pro (Host)</td>
+<td class="py-3.5 px-6"><span class="px-2 py-0.5 bg-surface-container text-on-surface rounded">sensor.telemetry.ingest</span></td>
+<td class="py-3.5 px-6 text-on-surface-variant">Persistent</td>
+<td class="py-3.5 px-6"><span class="text-status-pr-green font-bold">ALLOWED</span></td>
+<td class="py-3.5 px-6 text-on-surface-variant font-mono">0xaa89..f402</td>
+<td class="py-3.5 px-6 text-right">
+<button class="text-error hover:text-error-red font-bold" onclick="this.closest('tr').remove()" type="button">Revoke</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low/50">
+<td class="py-3.5 px-6 font-bold text-on-surface">MacBook Pro (Host)</td>
+<td class="py-3.5 px-6 text-on-surface-variant">DESK-DISPLAY-01</td>
+<td class="py-3.5 px-6"><span class="px-2 py-0.5 bg-surface-container text-on-surface rounded">gpu.framebuffer.direct</span></td>
+<td class="py-3.5 px-6 text-on-surface-variant">Exclusive Hardware Lock</td>
+<td class="py-3.5 px-6"><span class="text-status-pr-green font-bold">ALLOWED</span></td>
+<td class="py-3.5 px-6 text-on-surface-variant font-mono">0xbb12..88c1</td>
+<td class="py-3.5 px-6 text-right">
+<button class="text-error hover:text-error-red font-bold" onclick="this.closest('tr').remove()" type="button">Revoke</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low/50">
+<td class="py-3.5 px-6 font-bold text-on-surface">Worker [Executor-Alpha]</td>
+<td class="py-3.5 px-6 text-on-surface-variant">Archive [NVMe Shard]</td>
+<td class="py-3.5 px-6"><span class="px-2 py-0.5 bg-surface-container text-on-surface rounded">nvme.direct.append</span></td>
+<td class="py-3.5 px-6 text-on-surface-variant">Expired (T-3s)</td>
+<td class="py-3.5 px-6"><span class="text-error font-bold">INTERCEPTED</span></td>
+<td class="py-3.5 px-6 text-on-surface-variant font-mono">0x334a..09ef</td>
+<td class="py-3.5 px-6 text-right">
+<span class="text-on-surface-variant font-bold">Revoked</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="fixed bottom-6 right-6 hidden bg-surface-white p-4 rounded-xl shadow-2xl z-50 flex items-center gap-3" id="statusToast">
+<span class="material-symbols-outlined text-status-pr-green text-[24px]">check_circle</span>
+<div>
+<h4 class="font-label-md text-label-md text-on-surface font-bold" id="toastTitle">Success</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant" id="toastDesc">Operation executed deterministically.</p>
+</div>
+</div>
+<script>
+    function showToast(title, msg) {
+      const toast = document.getElementById('statusToast');
+      document.getElementById('toastTitle').innerText = title;
+      document.getElementById('toastDesc').innerText = msg;
+      toast.classList.remove('hidden');
+      setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 4000);
+    }
+
+    function triggerScan() {
+      showToast('Bus Scanner Triggered', 'Scanning TB4 and USB endpoints. Discovered 0 new hardware peripherals.');
+    }
+
+    function showRegisterModal() {
+      const name = prompt('Enter peer node identifier to challenge:', 'RASPBERRY-PI-GATEWAY');
+      if (name) {
+        showToast('Node Registered', 'Dispatched ED25519 challenge to ' + name);
+      }
+    }
+
+    function simulateAuthorityTransfer() {
+      if (confirm('Simulate transferring Ring-0 Authority to another node? Note: This node will drop to Ring-1.')) {
+        showToast('Authority Simulation', 'Simulation complete: Transfer canceled. Local host preserved as authoritative master.');
+      }
+    }
+
+    function inspectPacketsModal() {
+      alert('Sensor [Terrarium-04] Telemetry Stream:\n\n[UART 115200] lux: 412, moisture_pct: 68.2, temp_c: 21.4\nPacket CRC32: 0xA918FB02 (Valid)');
+    }
+
+    function verifyMerkle() {
+      showToast('Merkle Tree Verified', '1.42 GB Archive node root hash matched ring-0 key: 0x9ef0..48c1');
+    }
+
+    function revokeLeases() {
+      if (confirm('Immediately revoke all 14 active capability tokens across isolated processes?')) {
+        showToast('Leases Revoked', 'Enclave tokens purged from memory table.');
+      }
+    }
+  </script>
+</div></div></div></main><aside class="fixed bottom-4 right-4 z-40 max-w-xs bg-surface-white rounded-xl p-3.5 border border-nav-border shadow-[0_12px_28px_rgba(0,0,0,0.14)]"><div class="flex items-start gap-3"><div class="w-7 h-7 rounded-lg bg-marker-yellow text-on-secondary-fixed flex items-center justify-center shrink-0"><span class="material-symbols-outlined text-[16px]">thumb_up</span></div><div class="flex-1"><div class="flex items-center justify-between"><span class="font-label-md text-label-sm font-bold text-on-surface">Runtime Advisory</span><button class="text-on-surface-variant hover:text-on-surface" type="button"><span class="material-symbols-outlined text-[14px]">close</span></button></div><p class="font-body-sm text-body-sm text-on-surface-variant mt-1 leading-snug">Deterministic local execution verified. All event pipelines active.</p></div></div></aside><footer class="w-full bg-surface-white border-t border-nav-border py-4"><div class="max-w-window-max-width mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 font-label-sm text-label-sm text-on-surface-variant"><span>© 2025 Project Zero. An irreverent PostHog runtime environment.</span><div class="flex items-center gap-4"><a class="hover:text-on-surface" href="#">Status</a><a class="hover:text-on-surface" href="#">Telemetry</a><a class="hover:text-on-surface" href="#">Source (Local)</a></div></div></footer></body></html>
